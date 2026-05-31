@@ -26,13 +26,19 @@ function ControlBtn({ icon, label, active, onPress, disabled, activeBg, color }:
   const T = useTheme();
   return (
     <TouchableOpacity
-      style={[styles.controlBtn, { backgroundColor: active ? (activeBg || T.controlBgActive) : T.controlBg }, disabled && styles.disabled]}
+      style={[
+        styles.controlBtn,
+        { backgroundColor: active ? (activeBg || T.controlBgActive) : T.controlBg },
+        disabled && styles.disabled,
+      ]}
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.7}
     >
       <Text style={styles.controlIcon}>{icon}</Text>
-      <Text style={[styles.controlLabel, { color: active ? (color || T.blue) : T.textSecondary }]}>{label}</Text>
+      <Text style={[styles.controlLabel, { color: active ? (color || T.blue) : T.textSecondary }]}>
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -40,18 +46,17 @@ function ControlBtn({ icon, label, active, onPress, disabled, activeBg, color }:
 export default function InCallScreen() {
   const navigation = useNavigation();
   const route = useRoute<InCallRouteProp>();
-  const { personaKey, situation, moodKey, callType } = route.params;
+  const { personaKey, situation, moodKey, callType, contactId, voiceId, contactName } = route.params;
   const persona = PERSONAS[personaKey];
   const T = useTheme();
   const avatarColor = getAvatarColor(persona.name);
-
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const {
     callState, startCall, endCall,
     toggleMute, toggleSpeaker,
     startUserSpeaking, stopUserSpeaking,
-  } = useAICall({ personaKey, situation, moodKey, callType });
+  } = useAICall({ personaKey, situation, moodKey, callType, contactId, voiceId, contactName });
 
   useEffect(() => { startCall(); }, []);
 
@@ -95,7 +100,10 @@ export default function InCallScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: T.inCallBg }]}>
-      <StatusBar barStyle={T.bg === '#FFFFFF' ? 'dark-content' : 'light-content'} backgroundColor={T.inCallBg} />
+      <StatusBar
+        barStyle={T.bg === '#FFFFFF' ? 'dark-content' : 'light-content'}
+        backgroundColor={T.inCallBg}
+      />
 
       {/* Top bar */}
       <View style={styles.topBar}>
@@ -105,15 +113,21 @@ export default function InCallScreen() {
 
       {/* Caller name */}
       <View style={styles.callerSection}>
-        <Text style={[styles.callerName, { color: T.callerName }]}>{persona.name}</Text>
+        <Text style={[styles.callerName, { color: T.callerName }]}>{contactName || persona.name}</Text>
         <Text style={[styles.callerSub, { color: T.textSecondary }]}>
           {persona.label} • {situation.label}
         </Text>
+        {voiceId && (
+          <View style={[styles.voiceClonedBadge, { backgroundColor: T.answerGreen + '22' }]}>
+            <Text style={[styles.voiceClonedText, { color: T.answerGreen }]}>
+              🎤 Cloned Voice Active
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* Avatar */}
       <View style={styles.avatarSection}>
-        {/* Pulse ring */}
         {isAISpeaking && (
           <Animated.View style={[
             styles.pulseRing,
@@ -147,10 +161,9 @@ export default function InCallScreen() {
         )}
       </View>
 
-      {/* Controls — exactly like Google Phone */}
+      {/* Controls */}
       {!isDialing && !isEnded && (
         <View style={styles.controlsSection}>
-          {/* Row 1 */}
           <View style={styles.controlRow}>
             <ControlBtn icon="⌨️" label="Keypad" onPress={() => {}} />
             <ControlBtn
@@ -168,7 +181,6 @@ export default function InCallScreen() {
               onPress={toggleSpeaker}
             />
           </View>
-          {/* Row 2 */}
           <View style={styles.controlRow}>
             <ControlBtn icon="➕" label="Add call" onPress={() => {}} disabled />
             <ControlBtn icon="⏸" label="Hold" onPress={() => {}} disabled />
@@ -205,7 +217,7 @@ export default function InCallScreen() {
         </View>
       )}
 
-      {/* End call — Google Phone style pill button */}
+      {/* End call */}
       <View style={styles.endCallSection}>
         {!isEnded ? (
           <TouchableOpacity
@@ -228,9 +240,11 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingTop: 16, gap: 8 },
   phoneIcon: { fontSize: 14 },
   timerText: { fontSize: 15, fontVariant: ['tabular-nums'] },
-  callerSection: { alignItems: 'center', paddingTop: 8, paddingBottom: 4 },
+  callerSection: { alignItems: 'center', paddingTop: 8, paddingBottom: 4, gap: 4 },
   callerName: { fontSize: 40, fontWeight: '300', letterSpacing: -0.5 },
   callerSub: { fontSize: 14, marginTop: 4 },
+  voiceClonedBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, marginTop: 6 },
+  voiceClonedText: { fontSize: 12, fontWeight: '500' },
   avatarSection: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
   pulseRing: { position: 'absolute', width: 160, height: 160, borderRadius: 80, borderWidth: 2 },
   avatar: { width: 150, height: 150, borderRadius: 75, alignItems: 'center', justifyContent: 'center', elevation: 8 },

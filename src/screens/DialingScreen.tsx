@@ -8,6 +8,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { PERSONAS } from '../constants/callConfig';
 import { useTheme, getAvatarColor } from '../constants/theme';
+import { useRingtone } from '../hooks/useRingtone';
 
 type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
 type DialingNav = NativeStackNavigationProp<RootStackParamList, 'Dialing'>;
@@ -15,10 +16,11 @@ type DialingNav = NativeStackNavigationProp<RootStackParamList, 'Dialing'>;
 export default function DialingScreen() {
   const navigation = useNavigation<DialingNav>();
   const route = useRoute<DialingRouteProp>();
-  const { personaKey, situation, moodKey, callType } = route.params;
+  const { personaKey, situation, moodKey, callType, contactId, voiceId, contactName } = route.params;
   const persona = PERSONAS[personaKey];
-  const avatarColor = getAvatarColor(persona.name);
+  const avatarColor = getAvatarColor(contactName || persona.name);
   const T = useTheme();
+  const { playRingtone, stopRingtone } = useRingtone();
 
   const ring1 = useRef(new Animated.Value(0)).current;
   const ring2 = useRef(new Animated.Value(0)).current;
@@ -27,13 +29,13 @@ export default function DialingScreen() {
   const slideUp = useRef(new Animated.Value(30)).current;
 
   useEffect(() => {
-    // Fade in + slide up
+    playRingtone();
+
     Animated.parallel([
       Animated.timing(fadeIn, { toValue: 1, duration: 500, useNativeDriver: true }),
       Animated.timing(slideUp, { toValue: 0, duration: 500, useNativeDriver: true }),
     ]).start();
 
-    // Ripple rings
     const ripple = (anim: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([
@@ -48,15 +50,43 @@ export default function DialingScreen() {
     const r3 = ripple(ring3, 1300);
     r1.start(); r2.start(); r3.start();
 
-    const timer = setTimeout(() => {
-      navigation.replace('InCall', { personaKey, situation, moodKey, callType });
-    }, 3000);
+    const timer = setTimeout(async () => {
+      await stopRingtone();
+      navigation.replace('InCall', {
+        personaKey,
+        situation,
+        moodKey,
+        callType,
+        contactId,
+        voiceId,
+        contactName,
+      });
+    }, 4000);
 
     return () => {
       clearTimeout(timer);
+      stopRingtone();
       r1.stop(); r2.stop(); r3.stop();
     };
   }, []);
+
+  const handleDecline = async () => {
+    await stopRingtone();
+    navigation.goBack();
+  };
+
+  const handleAnswer = async () => {
+    await stopRingtone();
+    navigation.replace('InCall', {
+      personaKey,
+      situation,
+      moodKey,
+      callType,
+      contactId,
+      voiceId,
+      contactName,
+    });
+  };
 
   const rippleStyle = (anim: Animated.Value) => ({
     position: 'absolute' as const,
@@ -74,7 +104,7 @@ export default function DialingScreen() {
       {/* Top info */}
       <Animated.View style={[styles.topSection, { opacity: fadeIn, transform: [{ translateY: slideUp }] }]}>
         <Text style={styles.callingLabel}>Calling...</Text>
-        <Text style={styles.callerName}>{persona.name}</Text>
+        <Text style={styles.callerName}>{contactName || persona.name}</Text>
         <Text style={styles.callerSub}>{persona.label} • {situation.label}</Text>
       </Animated.View>
 
@@ -85,14 +115,15 @@ export default function DialingScreen() {
         <Animated.View style={rippleStyle(ring1)} />
         <Animated.View style={[styles.avatarOuter, { borderColor: avatarColor }]}>
           <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
-            <Text style={styles.avatarEmoji}>{persona.emoji}</Text>
+            <Text style={styles.avatarInitial}>
+              {(contactName || persona.name).charAt(0).toUpperCase()}
+            </Text>
           </View>
         </Animated.View>
       </View>
 
       {/* Action buttons */}
       <Animated.View style={[styles.bottomSection, { opacity: fadeIn }]}>
-        {/* Message + Reminder */}
         <View style={styles.actionRow}>
           <TouchableOpacity style={styles.actionBtn}>
             <View style={styles.actionBtnCircle}>
@@ -108,12 +139,11 @@ export default function DialingScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Decline + Answer */}
         <View style={styles.callActionRow}>
           <View style={styles.callActionItem}>
             <TouchableOpacity
               style={[styles.callActionBtn, { backgroundColor: T.endRed }]}
-              onPress={() => navigation.goBack()}
+              onPress={handleDecline}
             >
               <Text style={styles.callActionIcon}>📵</Text>
             </TouchableOpacity>
@@ -123,7 +153,7 @@ export default function DialingScreen() {
           <View style={styles.callActionItem}>
             <TouchableOpacity
               style={[styles.callActionBtn, { backgroundColor: T.answerGreen }]}
-              onPress={() => navigation.replace('InCall', { personaKey, situation, moodKey, callType })}
+              onPress={handleAnswer}
             >
               <Text style={styles.callActionIcon}>📞</Text>
             </TouchableOpacity>
@@ -146,7 +176,7 @@ const styles = StyleSheet.create({
   avatarSection: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   avatarOuter: { width: 148, height: 148, borderRadius: 74, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 140, height: 140, borderRadius: 70, alignItems: 'center', justifyContent: 'center' },
-  avatarEmoji: { fontSize: 64 },
+  avatarInitial: { color: '#FFFFFF', fontSize: 64, fontWeight: '300' },
   bottomSection: { width: '100%', paddingBottom: 48, paddingHorizontal: 32, gap: 32 },
   actionRow: { flexDirection: 'row', justifyContent: 'center', gap: 48 },
   actionBtn: { alignItems: 'center', gap: 8 },

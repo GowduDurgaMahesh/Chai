@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList,
   StyleSheet, SafeAreaView, StatusBar, TextInput, ScrollView,
@@ -8,6 +8,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { PERSONAS, RecentCall, formatCallTime, formatCallDuration } from '../constants/callConfig';
 import { useTheme, getAvatarColor } from '../constants/theme';
+import { getCallHistory } from '../services/supabase';
 
 type HomeNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -28,8 +29,32 @@ export default function HomeScreen() {
   const [activeFilter, setActiveFilter] = useState('All');
   const [activeTab, setActiveTab] = useState('Home');
   const [search, setSearch] = useState('');
+  const [callHistory, setCallHistory] = useState<RecentCall[]>(MOCK_CALLS);
 
-  const filteredCalls = MOCK_CALLS.filter(call => {
+  useEffect(() => {
+    loadCallHistory();
+  }, []);
+
+  const loadCallHistory = async () => {
+    try {
+      const data = await getCallHistory();
+      if (data && data.length > 0) {
+        const mapped = data.map((item: any) => ({
+          id: item.id,
+          personaKey: item.persona as any,
+          timestamp: new Date(item.created_at),
+          duration: item.duration,
+          callType: item.call_type as any,
+          missed: false,
+        }));
+        setCallHistory(mapped);
+      }
+    } catch {
+      setCallHistory(MOCK_CALLS);
+    }
+  };
+
+  const filteredCalls = callHistory.filter(call => {
     if (activeFilter === 'Missed') return call.missed;
     return true;
   });
@@ -45,11 +70,11 @@ export default function HomeScreen() {
   });
 
   const renderCall = ({ item }: { item: RecentCall }) => {
-    const persona = PERSONAS[item.personaKey];
+    const persona = PERSONAS[item.personaKey] || PERSONAS['friend'];
     const avatarColor = getAvatarColor(persona.name);
     return (
       <TouchableOpacity
-        style={[styles.callRow]}
+        style={styles.callRow}
         onPress={() => navigation.navigate('Setup')}
         activeOpacity={0.7}
       >
@@ -132,7 +157,7 @@ export default function HomeScreen() {
               <Text style={[styles.viewAll, { color: T.blue }]}>View all</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.favScroll}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {FAVORITES.map(key => {
               const persona = PERSONAS[key as keyof typeof PERSONAS];
               const color = getAvatarColor(persona.name);
@@ -242,7 +267,6 @@ const styles = StyleSheet.create({
   favHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   favTitle: { fontSize: 14, fontWeight: '600' },
   viewAll: { fontSize: 13 },
-  favScroll: { marginHorizontal: -4 },
   favItem: { alignItems: 'center', marginHorizontal: 8, width: 56 },
   favAvatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   favAvatarText: { color: '#FFF', fontSize: 22, fontWeight: '400' },

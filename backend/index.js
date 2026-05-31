@@ -108,6 +108,39 @@ app.post('/respond', async (req, res) => {
   }
 });
 
+// ─── SEND PUSH NOTIFICATION ──────────────────────────────────────────────────
+app.post('/notify', async (req, res) => {
+  const { pushToken, title, body } = req.body;
+
+  if (!pushToken) {
+    return res.status(400).json({ error: 'pushToken required' });
+  }
+
+  try {
+    const response = await axios.post(
+      'https://exp.host/--/api/v2/push/send',
+      {
+        to: pushToken,
+        title,
+        body,
+        sound: 'default',
+        priority: 'high',
+        channelId: 'calls',
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+        },
+      }
+    );
+    res.json({ success: true, data: response.data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.listen(process.env.PORT, () => {
   console.log(`Chai backend running on port ${process.env.PORT}`);
 });
