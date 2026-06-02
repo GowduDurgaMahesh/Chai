@@ -38,6 +38,11 @@
           "microphonePermission": "Chai needs mic access for two-way calls."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e50061e5-5f94-41ef-a444-d0dce71965d2"
+      }
+    }
   }
 }

@@ -73,7 +73,9 @@ async function registerForPushNotifications(): Promise<string | null> {
   }
 
   // Get Expo push token
-  const tokenData = await Notifications.getExpoPushTokenAsync();
+  const tokenData = await Notifications.getExpoPushTokenAsync({
+  projectId: 'e5006de5-5f94-41ef-a444-d0dce71965d2',
+});
   const token = tokenData.data;
   console.log('[Push token]', token);
 
