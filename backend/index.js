@@ -251,4 +251,14 @@ const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {
   console.log(`\n🍵 Chai backend running on port ${PORT}`);
   console.log(`   Ping: http://localhost:${PORT}/ping\n`);
+
+  // Keep-alive ping every 10 minutes to prevent Render sleep
+  setInterval(async () => {
+    try {
+      await axios.get('https://chai-jskq.onrender.com/ping');
+      console.log('[Keep-alive] Pinged successfully');
+    } catch (err) {
+      console.log('[Keep-alive] Ping failed:', err.message);
+    }
+  }, 10 * 60 * 1000); // every 10 minutes
 });
