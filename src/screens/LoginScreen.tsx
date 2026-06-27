@@ -21,6 +21,7 @@ export default function LoginScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleAuth = async () => {
@@ -39,7 +40,7 @@ export default function LoginScreen() {
         await signUp(email.trim(), password, fullName.trim());
         Alert.alert(
           '✅ Account Created!',
-          'Please check your email to verify your account.',
+          'Please check your email to verify your account, then sign in.',
           [{ text: 'OK', onPress: () => setIsSignUp(false) }]
         );
       } else {
@@ -122,8 +123,16 @@ export default function LoginScreen() {
                 placeholderTextColor={T.textMuted}
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                secureTextEntry={!showPassword}
               />
+              <TouchableOpacity
+                onPress={() => setShowPassword(!showPassword)}
+                style={styles.eyeBtn}
+              >
+                <Text style={styles.eyeIcon}>
+                  {showPassword ? '🙈' : '👁️'}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             <TouchableOpacity
@@ -219,6 +228,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     paddingVertical: 14,
   },
+  eyeBtn: {
+    padding: 4,
+  },
+  eyeIcon: { fontSize: 18 },
   authBtn: {
     borderRadius: 28,
     paddingVertical: 16,
