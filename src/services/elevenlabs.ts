@@ -1,4 +1,4 @@
-const ELEVENLABS_API_KEY = 'your-elevenlabs-sk_ded8541baf8cd6802213e6d9ee753225e9c432e4bc9bde86key-here';
+const ELEVENLABS_API_KEY = 'sk_ded8541baf8cd6802213e6d9ee753225e9c432e4bc9bde86';
 const BASE_URL = 'https://api.elevenlabs.io/v1';
 
 // ─── CLONE VOICE ─────────────────────────────────────────────────────────────
@@ -37,10 +37,16 @@ export async function cloneVoice(
   }
 }
 
-// ─── TEXT TO SPEECH ──────────────────────────────────────────────────────────
+// ─── TEXT TO SPEECH ───────────────────────────────────────────────────────────
 export async function textToSpeech(
   text: string,
-  voiceId: string
+  voiceId: string,
+  settings?: {
+    stability?: number;
+    similarity_boost?: number;
+    style?: number;
+    use_speaker_boost?: boolean;
+  }
 ): Promise<string> {
   try {
     const response = await fetch(
@@ -55,10 +61,10 @@ export async function textToSpeech(
           text,
           model_id: 'eleven_multilingual_v2',
           voice_settings: {
-            stability: 0.5,
-            similarity_boost: 0.75,
-            style: 0.5,
-            use_speaker_boost: true,
+            stability: settings?.stability ?? 0.5,
+            similarity_boost: settings?.similarity_boost ?? 0.75,
+            style: settings?.style ?? 0.5,
+            use_speaker_boost: settings?.use_speaker_boost ?? true,
           },
         }),
       }
@@ -83,7 +89,7 @@ export async function textToSpeech(
   }
 }
 
-// ─── GET ALL VOICES ──────────────────────────────────────────────────────────
+// ─── GET ALL VOICES ───────────────────────────────────────────────────────────
 export async function getVoices(): Promise<any[]> {
   try {
     const response = await fetch(`${BASE_URL}/voices`, {

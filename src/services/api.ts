@@ -1,14 +1,10 @@
 import axios from 'axios';
 
-// For physical device via USB → use your laptop IP
-// Run ipconfig in terminal to find your IP
-// Example: http://192.168.1.100:3001
-// For tunnel mode → use http://localhost:3001
 const BASE_URL = 'https://chai-jskq.onrender.com';
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000,
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
 
