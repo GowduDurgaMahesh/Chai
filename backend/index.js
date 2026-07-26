@@ -1,6 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const { Readable } = require('stream');
 const axios = require('axios');
 const multer = require('multer');
@@ -9,7 +11,7 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max
+  limits: { fileSize: 10 * 1024 * 1024 },
 });
 
 const app = express();
@@ -28,8 +30,53 @@ const DEFAULT_VOICES = {
   shimmer: 'TxGEqnHWrfWFTfGW9XjX',
 };
 
-app.use(cors());
+// ─── SECURITY HEADERS ─────────────────────────────────────────────────────────
+app.use(helmet());
+
+// ─── CORS ─────────────────────────────────────────────────────────────────────
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    callback(null, true);
+  },
+  methods: ['GET', 'POST'],
+}));
+
 app.use(express.json({ limit: '10mb' }));
+
+// ─── RATE LIMITERS ────────────────────────────────────────────────────────────
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: { error: 'Too many requests. Please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const voiceLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: { error: 'Too many voice requests. Please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  message: { error: 'Too many uploads. Please wait a minute.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const generalLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use(generalLimiter);
 
 // ─── GREETING CACHE ───────────────────────────────────────────────────────────
 const greetingCache = new Map();
@@ -118,7 +165,7 @@ app.get('/ping', (req, res) => {
 });
 
 // ─── ELEVENLABS: CLONE VOICE ──────────────────────────────────────────────────
-app.post('/voice/clone', upload.single('file'), async (req, res) => {
+app.post('/voice/clone', uploadLimiter, upload.single('file'), async (req, res) => {
   try {
     const { name, description } = req.body;
     if (!req.file) return res.status(400).json({ error: 'Audio file required' });
@@ -154,7 +201,7 @@ app.post('/voice/clone', upload.single('file'), async (req, res) => {
 });
 
 // ─── ELEVENLABS: TEXT TO SPEECH ───────────────────────────────────────────────
-app.post('/voice/speak', async (req, res) => {
+app.post('/voice/speak', voiceLimiter, async (req, res) => {
   try {
     const { text, voiceId, settings } = req.body;
     if (!text || typeof text !== 'string' || text.length > 1000) {
@@ -173,7 +220,7 @@ app.post('/voice/speak', async (req, res) => {
 });
 
 // ─── RESPOND (Gemini AI + ElevenLabs TTS) ────────────────────────────────────
-app.post('/respond', async (req, res) => {
+app.post('/respond', aiLimiter, async (req, res) => {
   const { messages, systemPrompt, voice = 'nova', cacheKey, voiceId } = req.body;
 
   if (!messages || !systemPrompt) {
@@ -224,7 +271,7 @@ app.post('/respond', async (req, res) => {
 });
 
 // ─── TRANSCRIBE (Gemini) ──────────────────────────────────────────────────────
-app.post('/transcribe', async (req, res) => {
+app.post('/transcribe', aiLimiter, async (req, res) => {
   const { audioBase64, callType } = req.body;
   if (!audioBase64) return res.status(400).json({ error: 'audioBase64 required' });
   if (callType === 'listen') return res.json({ text: '' });
