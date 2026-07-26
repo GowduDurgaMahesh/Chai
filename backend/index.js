@@ -3,7 +3,14 @@ const express = require('express');
 const cors = require('cors');
 const { Readable } = require('stream');
 const axios = require('axios');
+const multer = require('multer');
+const FormData = require('form-data');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max
+});
 
 const app = express();
 
@@ -12,14 +19,13 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
 const ELEVENLABS_BASE = 'https://api.elevenlabs.io/v1';
 
-// Default voice IDs (ElevenLabs free tier built-in voices)
 const DEFAULT_VOICES = {
-  alloy: '21m00Tcm4TlvDq8ikWAM',   // Rachel
-  echo: 'AZnzlk1XvdvUeBnXmlld',    // Domi
-  fable: 'EXAVITQu4vr4xnSDxMaL',   // Bella
-  onyx: 'ErXwobaYiN019PkySvjV',     // Antoni
-  nova: 'MF3mGyEYCl7XYWbV9V6O',    // Elli
-  shimmer: 'TxGEqnHWrfWFTfGW9XjX', // Josh
+  alloy: '21m00Tcm4TlvDq8ikWAM',
+  echo: 'AZnzlk1XvdvUeBnXmlld',
+  fable: 'EXAVITQu4vr4xnSDxMaL',
+  onyx: 'ErXwobaYiN019PkySvjV',
+  nova: 'MF3mGyEYCl7XYWbV9V6O',
+  shimmer: 'TxGEqnHWrfWFTfGW9XjX',
 };
 
 app.use(cors());
@@ -28,17 +34,17 @@ app.use(express.json({ limit: '10mb' }));
 // ─── GREETING CACHE ───────────────────────────────────────────────────────────
 const greetingCache = new Map();
 
-async function generateSpeech(text, voiceId) {
+async function generateSpeech(text, voiceId, settings) {
   const response = await axios.post(
     `${ELEVENLABS_BASE}/text-to-speech/${voiceId}`,
     {
       text,
       model_id: 'eleven_multilingual_v2',
       voice_settings: {
-        stability: 0.5,
-        similarity_boost: 0.75,
-        style: 0.5,
-        use_speaker_boost: true,
+        stability: settings?.stability ?? 0.5,
+        similarity_boost: settings?.similarity_boost ?? 0.75,
+        style: settings?.style ?? 0.5,
+        use_speaker_boost: settings?.use_speaker_boost ?? true,
       },
     },
     {
@@ -111,6 +117,61 @@ app.get('/ping', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+// ─── ELEVENLABS: CLONE VOICE ──────────────────────────────────────────────────
+app.post('/voice/clone', upload.single('file'), async (req, res) => {
+  try {
+    const { name, description } = req.body;
+    if (!req.file) return res.status(400).json({ error: 'Audio file required' });
+    if (!name || typeof name !== 'string' || name.length > 60) {
+      return res.status(400).json({ error: 'Valid name required (max 60 chars)' });
+    }
+
+    const formData = new FormData();
+    formData.append('name', name);
+    formData.append('description', (description || '').slice(0, 200));
+    formData.append('files', req.file.buffer, {
+      filename: 'voice_sample.mp3',
+      contentType: 'audio/mpeg',
+    });
+
+    const response = await axios.post(
+      `${ELEVENLABS_BASE}/voices/add`,
+      formData,
+      {
+        headers: {
+          'xi-api-key': ELEVENLABS_API_KEY,
+          ...formData.getHeaders(),
+        },
+        maxContentLength: 15 * 1024 * 1024,
+      }
+    );
+
+    res.json({ voice_id: response.data.voice_id });
+  } catch (err) {
+    console.error('[/voice/clone]', err.message);
+    res.status(500).json({ error: 'Voice cloning failed. Please try again.' });
+  }
+});
+
+// ─── ELEVENLABS: TEXT TO SPEECH ───────────────────────────────────────────────
+app.post('/voice/speak', async (req, res) => {
+  try {
+    const { text, voiceId, settings } = req.body;
+    if (!text || typeof text !== 'string' || text.length > 1000) {
+      return res.status(400).json({ error: 'Valid text required (max 1000 chars)' });
+    }
+    if (!voiceId || typeof voiceId !== 'string') {
+      return res.status(400).json({ error: 'voiceId required' });
+    }
+
+    const audio = await generateSpeech(text, voiceId, settings);
+    res.json({ audio });
+  } catch (err) {
+    console.error('[/voice/speak]', err.message);
+    res.status(500).json({ error: 'Speech generation failed. Please try again.' });
+  }
+});
+
 // ─── RESPOND (Gemini AI + ElevenLabs TTS) ────────────────────────────────────
 app.post('/respond', async (req, res) => {
   const { messages, systemPrompt, voice = 'nova', cacheKey, voiceId } = req.body;
@@ -118,18 +179,21 @@ app.post('/respond', async (req, res) => {
   if (!messages || !systemPrompt) {
     return res.status(400).json({ error: 'messages and systemPrompt required' });
   }
+  if (!Array.isArray(messages) || messages.length > 50) {
+    return res.status(400).json({ error: 'Invalid messages payload' });
+  }
+  if (typeof systemPrompt !== 'string' || systemPrompt.length > 4000) {
+    return res.status(400).json({ error: 'Invalid systemPrompt' });
+  }
 
   try {
-    // Resolve voice ID — cloned voice or default
     const resolvedVoiceId = voiceId || DEFAULT_VOICES[voice] || DEFAULT_VOICES['nova'];
 
-    // Use cache for first greeting
     if (messages.length === 0 && cacheKey) {
       const cached = await getCachedGreeting(resolvedVoiceId, systemPrompt, cacheKey);
       return res.json(cached);
     }
 
-    // ── Gemini for conversation ──
     const model = genAI.getGenerativeModel({
       model: 'gemini-1.5-flash',
       systemInstruction: systemPrompt + '\nRespond in exactly 1-2 short sentences. Sound like a real person calling.',
@@ -137,7 +201,7 @@ app.post('/respond', async (req, res) => {
 
     const history = messages.slice(0, -1).map(m => ({
       role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
+      parts: [{ text: String(m.content).slice(0, 2000) }],
     }));
 
     const chat = model.startChat({
@@ -146,17 +210,16 @@ app.post('/respond', async (req, res) => {
     });
 
     const lastMessage = messages[messages.length - 1];
-    const result = await chat.sendMessage(lastMessage.content);
+    const result = await chat.sendMessage(String(lastMessage.content).slice(0, 2000));
     const reply = result.response.text().trim();
     console.log(`[/respond] Gemini: "${reply}"`);
 
-    // ── ElevenLabs TTS ──
     const audio = await generateSpeech(reply, resolvedVoiceId);
     res.json({ reply, audio });
 
   } catch (err) {
     console.error('[/respond]', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -176,7 +239,7 @@ app.post('/transcribe', async (req, res) => {
     res.json({ text });
   } catch (err) {
     console.error('[/transcribe]', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Transcription failed. Please try again.' });
   }
 });
 
@@ -204,7 +267,7 @@ app.post('/limit-message', async (req, res) => {
     res.json({ message: messageText, audio });
   } catch (err) {
     console.error('[/limit-message]', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -226,7 +289,7 @@ app.post('/notify/engagement', async (req, res) => {
     incrementNotificationCount(userId);
     res.json({ success: true, message });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Notification failed.' });
   }
 });
 
@@ -242,7 +305,7 @@ app.post('/notify', async (req, res) => {
     );
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Notification failed.' });
   }
 });
 
@@ -252,7 +315,6 @@ app.listen(PORT, () => {
   console.log(`\n🍵 Chai backend running on port ${PORT}`);
   console.log(`   Ping: http://localhost:${PORT}/ping\n`);
 
-  // Keep-alive ping every 10 minutes to prevent Render sleep
   setInterval(async () => {
     try {
       await axios.get('https://chai-jskq.onrender.com/ping');
@@ -260,5 +322,5 @@ app.listen(PORT, () => {
     } catch (err) {
       console.log('[Keep-alive] Ping failed:', err.message);
     }
-  }, 10 * 60 * 1000); // every 10 minutes
+  }, 10 * 60 * 1000);
 });

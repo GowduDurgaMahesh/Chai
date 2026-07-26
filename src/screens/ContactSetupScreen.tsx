@@ -14,16 +14,16 @@ const MOODS = ['Happy', 'Sad', 'Calm', 'Excited', 'Worried', 'Playful', 'Serious
 const RELATIONS = ['Parent', 'Sibling', 'Friend', 'Partner', 'Relative', 'Coworker', 'Stranger'];
 
 export default function ContactSetupScreen() {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const T = useTheme();
 
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [situation, setSituation] = useState('');
   const [selectedMood, setSelectedMood] = useState('');
   const [selectedRelation, setSelectedRelation] = useState('');
   const [voiceFile, setVoiceFile] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [step, setStep] = useState(1);
 
   const pickVoiceFile = async () => {
     try {
@@ -34,7 +34,6 @@ export default function ContactSetupScreen() {
 
       if (!result.canceled && result.assets[0]) {
         const file = result.assets[0];
-        // Check file size — max 10MB
         if (file.size && file.size > 10 * 1024 * 1024) {
           Alert.alert('File too large', 'Please upload a file under 10MB.');
           return;
@@ -64,7 +63,6 @@ export default function ContactSetupScreen() {
     try {
       let voiceId = null;
 
-      // Clone voice if file provided
       if (voiceFile) {
         Alert.alert(
           'Cloning Voice',
@@ -77,7 +75,6 @@ export default function ContactSetupScreen() {
         );
       }
 
-      // Save contact to Supabase
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not logged in');
 
@@ -86,6 +83,7 @@ export default function ContactSetupScreen() {
         .insert({
           user_id: user.id,
           name: name.trim(),
+          phone: phone.trim() || null,
           relation: selectedRelation,
           mood: selectedMood,
           situation: situation.trim(),
@@ -110,7 +108,7 @@ export default function ContactSetupScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-      <StatusBar barStyle={T.bg === '#FFFFFF' ? 'dark-content' : 'light-content'} />
+      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider }]}>
@@ -135,6 +133,23 @@ export default function ContactSetupScreen() {
             maxLength={40}
           />
         </View>
+
+        {/* Phone Number (optional) */}
+        <Text style={[styles.label, { color: T.textSecondary }]}>PHONE NUMBER (OPTIONAL)</Text>
+        <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
+          <TextInput
+            style={[styles.input, { color: T.textPrimary }]}
+            placeholder="For reference only"
+            placeholderTextColor={T.textMuted}
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            maxLength={20}
+          />
+        </View>
+        <Text style={[styles.labelSub, { color: T.textMuted, marginTop: -6 }]}>
+          Not used for real calls — reference only
+        </Text>
 
         {/* Voice File */}
         <Text style={[styles.label, { color: T.textSecondary }]}>VOICE FILE</Text>
@@ -238,7 +253,7 @@ export default function ContactSetupScreen() {
           <Text style={[styles.cancelText, { color: T.textSecondary }]}>Cancel</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.submitBtn, { backgroundColor: T.blue }]}
+          style={[styles.submitBtn, { backgroundColor: T.answerGreen }]}
           onPress={handleSave}
           activeOpacity={0.85}
           disabled={loading}

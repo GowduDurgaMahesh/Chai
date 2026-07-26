@@ -1,250 +1,218 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, FlatList,
-  StyleSheet, SafeAreaView, StatusBar, TextInput, ScrollView,
+  View, Text, TouchableOpacity, ScrollView,
+  StyleSheet, SafeAreaView, StatusBar,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-import { PERSONAS, RecentCall, formatCallTime, formatCallDuration } from '../constants/callConfig';
+import { supabase, getCallHistory } from '../services/supabase';
 import { useTheme, getAvatarColor } from '../constants/theme';
-import { getCallHistory } from '../services/supabase';
+import { PERSONAS } from '../constants/callConfig';
 
 type HomeNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
-const MOCK_CALLS: RecentCall[] = [
-  { id: '1', personaKey: 'partner', timestamp: new Date(Date.now() - 25 * 60 * 1000), duration: 342, callType: 'talk', missed: false },
-  { id: '2', personaKey: 'mom', timestamp: new Date(Date.now() - 3 * 60 * 60 * 1000), duration: 189, callType: 'listen', missed: false },
-  { id: '3', personaKey: 'friend', timestamp: new Date(Date.now() - 24 * 60 * 60 * 1000), duration: 0, callType: 'listen', missed: true },
-  { id: '4', personaKey: 'listener', timestamp: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000), duration: 512, callType: 'talk', missed: false },
-  { id: '5', personaKey: 'dad', timestamp: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), duration: 78, callType: 'listen', missed: false },
+const AVATAR_COLORS = ['#4285F4','#EA4335','#FBBC04','#34A853','#FF6D00','#9C27B0','#00BCD4','#E91E63'];
+
+const FAVORITES = [
+  { key: 'friend',   name: 'Alex',  color: AVATAR_COLORS[0] },
+  { key: 'partner',  name: 'Jamie', color: AVATAR_COLORS[3] },
+  { key: 'mom',      name: 'Mom',   color: AVATAR_COLORS[1] },
+  { key: 'dad',      name: 'Dad',   color: AVATAR_COLORS[5] },
+  { key: 'listener', name: 'Riley', color: AVATAR_COLORS[4] },
 ];
 
-const FILTERS = ['All', 'Missed', 'Contacts'];
-const FAVORITES = ['partner', 'mom', 'friend', 'dad', 'listener'];
+const MOCK_CALLS = [
+  { id: '1', name: 'Aanya Sharma',  initials: 'AS', color: AVATAR_COLORS[0], type: 'incoming', dur: '5:23',  time: '10:32 AM', group: 'Today' },
+  { id: '2', name: 'Kabir Singh',   initials: 'KS', color: AVATAR_COLORS[2], type: 'outgoing', dur: '12:47', time: '9:15 AM',  group: 'Today' },
+  { id: '3', name: 'Priya Nair',    initials: 'PN', color: AVATAR_COLORS[4], type: 'missed',   dur: '',      time: '8:03 AM',  group: 'Today' },
+  { id: '4', name: 'Dev Patel',     initials: 'DP', color: AVATAR_COLORS[1], type: 'outgoing', dur: '3:11',  time: '6:45 PM',  group: 'Yesterday' },
+  { id: '5', name: 'Meera Joshi',   initials: 'MJ', color: AVATAR_COLORS[3], type: 'incoming', dur: '18:02', time: '2:30 PM',  group: 'Yesterday' },
+  { id: '6', name: 'Rahul Verma',   initials: 'RV', color: AVATAR_COLORS[5], type: 'missed',   dur: '',      time: '11:15 AM', group: 'Yesterday' },
+];
 
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNav>();
   const T = useTheme();
-  const [activeFilter, setActiveFilter] = useState('All');
-  const [activeTab, setActiveTab] = useState('Home');
-  const [search, setSearch] = useState('');
-  const [callHistory, setCallHistory] = useState<RecentCall[]>(MOCK_CALLS);
+  const [calls, setCalls] = useState(MOCK_CALLS);
+  const [userName, setUserName] = useState('');
 
-  useEffect(() => {
-    loadCallHistory();
-  }, []);
+  useEffect(() => { loadUser(); loadCalls(); }, []);
 
-  const loadCallHistory = async () => {
-    try {
-      const data = await getCallHistory();
-      if (data && data.length > 0) {
-        const mapped = data.map((item: any) => ({
-          id: item.id,
-          personaKey: item.persona as any,
-          timestamp: new Date(item.created_at),
-          duration: item.duration,
-          callType: item.call_type as any,
-          missed: false,
-        }));
-        setCallHistory(mapped);
-      }
-    } catch {
-      setCallHistory(MOCK_CALLS);
+  const loadUser = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user?.user_metadata?.full_name) {
+      setUserName(user.user_metadata.full_name.split(' ')[0]);
     }
   };
 
-  const filteredCalls = callHistory.filter(call => {
-    if (activeFilter === 'Missed') return call.missed;
-    return true;
-  });
-
-  const todayCalls = filteredCalls.filter(call => {
-    const diff = Date.now() - call.timestamp.getTime();
-    return diff < 24 * 60 * 60 * 1000;
-  });
-
-  const yesterdayCalls = filteredCalls.filter(call => {
-    const diff = Date.now() - call.timestamp.getTime();
-    return diff >= 24 * 60 * 60 * 1000;
-  });
-
-  const renderCall = ({ item }: { item: RecentCall }) => {
-    const persona = PERSONAS[item.personaKey] || PERSONAS['friend'];
-    const avatarColor = getAvatarColor(persona.name);
-    return (
-      <TouchableOpacity
-        style={styles.callRow}
-        onPress={() => navigation.navigate('Setup')}
-        activeOpacity={0.7}
-      >
-        <View style={[styles.rowAvatar, { backgroundColor: avatarColor }]}>
-          <Text style={styles.rowAvatarText}>{persona.name.charAt(0)}</Text>
-        </View>
-        <View style={styles.rowInfo}>
-          <Text style={[styles.rowName, { color: item.missed ? T.endRed : T.textPrimary }]}>
-            {persona.name}
-          </Text>
-          <View style={styles.rowSubRow}>
-            <Text style={[styles.rowArrow, { color: item.missed ? T.endRed : T.textSecondary }]}>
-              {item.missed ? '↙' : '↗'}
-            </Text>
-            <Text style={[styles.rowSub, { color: item.missed ? T.endRed : T.textSecondary }]}>
-              {item.missed ? 'Missed' : formatCallDuration(item.duration)} · {persona.label}
-            </Text>
-          </View>
-        </View>
-        <View style={styles.rowRight}>
-          <Text style={[styles.rowTime, { color: T.textMuted }]}>
-            {formatCallTime(item.timestamp)}
-          </Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Setup')}>
-            <Text style={[styles.rowCallIcon, { color: T.blue }]}>📞</Text>
-          </TouchableOpacity>
-        </View>
-      </TouchableOpacity>
-    );
+  const loadCalls = async () => {
+    try {
+      const history = await getCallHistory();
+      if (history && history.length > 0) {
+        const mapped = history.map((c: any, i: number) => ({
+          id: c.id,
+          name: PERSONAS[c.persona as keyof typeof PERSONAS]?.name || c.persona,
+          initials: (PERSONAS[c.persona as keyof typeof PERSONAS]?.name || c.persona).charAt(0),
+          color: AVATAR_COLORS[i % AVATAR_COLORS.length],
+          type: 'outgoing',
+          dur: `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}`,
+          time: new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          group: 'Today',
+        }));
+        setCalls(mapped);
+      }
+    } catch { setCalls(MOCK_CALLS); }
   };
+
+  const groups = Array.from(new Set(calls.map(c => c.group)));
+  const callTypeIcon = (type: string) => type === 'outgoing' ? '↗' : '↙';
+  const callTypeColor = (type: string) =>
+    type === 'missed' ? T.endRed : type === 'outgoing' ? T.answerGreen : T.textSecondary;
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-      <StatusBar barStyle={T.bg === '#FFFFFF' ? 'dark-content' : 'light-content'} backgroundColor={T.bg} />
+      <StatusBar barStyle="dark-content" backgroundColor={T.navBg} />
 
-      {/* Top bar */}
-      <View style={[styles.topBar, { backgroundColor: T.bg }]}>
-        <TouchableOpacity>
-          <Text style={[styles.menuIcon, { color: T.textSecondary }]}>☰</Text>
-        </TouchableOpacity>
-        <View style={[styles.searchBar, { backgroundColor: T.searchBg }]}>
-          <Text style={[styles.searchIcon, { color: T.textSecondary }]}>🔍</Text>
-          <TextInput
-            style={[styles.searchInput, { color: T.textPrimary }]}
-            placeholder="Search contacts"
-            placeholderTextColor={T.textSecondary}
-            value={search}
-            onChangeText={setSearch}
-          />
-          <Text style={[styles.micIcon, { color: T.textSecondary }]}>🎤</Text>
+      {/* App Bar */}
+      <View style={[styles.appBar, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
+        <View style={styles.greeting}>
+          <Text style={[styles.greetingSub, { color: T.textMuted }]}>{greeting}</Text>
+          <Text style={[styles.greetingName, { color: T.textPrimary }]}>{userName || 'Welcome'}</Text>
         </View>
-        <TouchableOpacity onPress={() => navigation.navigate('Settings' as any)}>
-          <View style={[styles.profileBtn, { backgroundColor: getAvatarColor('User') }]}>
-            <Text style={styles.profileText}>U</Text>
-          </View>
-        </TouchableOpacity>
-      </View>
 
-      {/* Filter tabs */}
-      <View style={[styles.filterRow, { borderBottomColor: T.divider }]}>
-        {FILTERS.map(f => (
+        {/* Capsule Search Bar */}
+        <View style={[styles.capsuleSearch, { backgroundColor: T.searchBg, borderColor: T.divider }]}>
+          <Text style={[styles.capsuleIcon, { color: T.textMuted }]}>🔍</Text>
+          <Text style={[styles.capsuleTitle, { color: T.textSecondary }]}>Chai</Text>
           <TouchableOpacity
-            key={f}
-            style={[styles.filterTab, activeFilter === f && { borderBottomColor: T.blue, borderBottomWidth: 2 }]}
-            onPress={() => setActiveFilter(f)}
+            onPress={() => navigation.navigate('Settings')}
+            style={styles.hamburgerBtn}
+            activeOpacity={0.7}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Text style={[styles.filterText, { color: activeFilter === f ? T.blue : T.textSecondary }]}>
-              {f}
-            </Text>
+            <View style={[styles.hamburgerLine, { backgroundColor: T.textSecondary }]} />
+            <View style={[styles.hamburgerLine, { backgroundColor: T.textSecondary, width: 14 }]} />
+            <View style={[styles.hamburgerLine, { backgroundColor: T.textSecondary }]} />
           </TouchableOpacity>
-        ))}
+        </View>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+
         {/* Favorites */}
-        <View style={styles.favSection}>
-          <View style={styles.favHeader}>
-            <Text style={[styles.favTitle, { color: T.blue }]}>Favorites</Text>
+        <View style={[styles.section, { backgroundColor: T.navBg }]}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: T.textPrimary }]}>Quick Dial</Text>
             <TouchableOpacity>
-              <Text style={[styles.viewAll, { color: T.blue }]}>View all</Text>
+              <Text style={[styles.seeAll, { color: T.textSecondary }]}>See all</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {FAVORITES.map(key => {
-              const persona = PERSONAS[key as keyof typeof PERSONAS];
-              const color = getAvatarColor(persona.name);
-              return (
-                <TouchableOpacity
-                  key={key}
-                  style={styles.favItem}
-                  onPress={() => navigation.navigate('Setup')}
-                >
-                  <View style={[styles.favAvatar, { backgroundColor: color }]}>
-                    <Text style={styles.favAvatarText}>{persona.name.charAt(0)}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.favRow}>
+            {FAVORITES.map(fav => (
+              <TouchableOpacity
+                key={fav.key}
+                style={styles.favItem}
+                onPress={() => navigation.navigate('Setup')}
+                activeOpacity={0.7}
+              >
+                <View style={styles.favAvatarWrapper}>
+                  <View style={[styles.favAvatar, { backgroundColor: fav.color }]}>
+                    <Text style={styles.favAvatarText}>{fav.name.charAt(0)}</Text>
                   </View>
-                  <Text style={[styles.favName, { color: T.textSecondary }]} numberOfLines={1}>
-                    {persona.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                  <View style={[styles.onlineDot, { borderColor: T.navBg, backgroundColor: T.answerGreen }]} />
+                </View>
+                <Text style={[styles.favName, { color: T.textSecondary }]} numberOfLines={1}>
+                  {fav.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </ScrollView>
         </View>
 
-        <View style={[styles.divider, { backgroundColor: T.divider }]} />
+        <View style={[styles.sectionDivider, { backgroundColor: T.bg }]} />
 
-        {/* Today */}
-        {todayCalls.length > 0 && (
-          <>
-            <Text style={[styles.sectionLabel, { color: T.textSecondary }]}>Today</Text>
-            <FlatList
-              data={todayCalls}
-              keyExtractor={i => i.id}
-              renderItem={renderCall}
-              scrollEnabled={false}
-              ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: T.divider }]} />}
-            />
-          </>
-        )}
-
-        {/* Yesterday */}
-        {yesterdayCalls.length > 0 && (
-          <>
-            <Text style={[styles.sectionLabel, { color: T.textSecondary }]}>Yesterday</Text>
-            <FlatList
-              data={yesterdayCalls}
-              keyExtractor={i => i.id}
-              renderItem={renderCall}
-              scrollEnabled={false}
-              ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: T.divider }]} />}
-            />
-          </>
-        )}
+        {/* Call History */}
+        <View style={[styles.section, { backgroundColor: T.navBg }]}>
+          {groups.map(group => (
+            <View key={group}>
+              <View style={[styles.groupHeader, { backgroundColor: T.bg }]}>
+                <Text style={[styles.groupLabel, { color: T.textMuted }]}>
+                  {group.toUpperCase()}
+                </Text>
+              </View>
+              {calls.filter(c => c.group === group).map((item, index, arr) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[
+                    styles.callRow,
+                    { borderBottomColor: T.divider },
+                    index === arr.length - 1 && { borderBottomWidth: 0 },
+                  ]}
+                  onPress={() => navigation.navigate('Setup')}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.callAvatar, { backgroundColor: item.color }]}>
+                    <Text style={styles.callAvatarText}>{item.initials}</Text>
+                  </View>
+                  <View style={styles.callInfo}>
+                    <Text style={[styles.callName, { color: item.type === 'missed' ? T.endRed : T.textPrimary }]}>
+                      {item.name}
+                    </Text>
+                    <View style={styles.callSubRow}>
+                      <Text style={{ color: callTypeColor(item.type), fontSize: 13 }}>
+                        {callTypeIcon(item.type)}{' '}
+                      </Text>
+                      <Text style={[styles.callSub, { color: item.type === 'missed' ? T.endRed : T.textSecondary }]}>
+                        {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
+                        {item.dur ? ` · ${item.dur}` : ''}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.callRight}>
+                    <Text style={[styles.callTime, { color: T.textMuted }]}>{item.time}</Text>
+                    <TouchableOpacity
+                      style={[styles.callBtn, { backgroundColor: T.answerGreen + '18' }]}
+                      onPress={() => navigation.navigate('Setup')}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={{ fontSize: 14 }}>📞</Text>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ))}
+        </View>
 
         <View style={{ height: 100 }} />
       </ScrollView>
 
       {/* FAB */}
       <TouchableOpacity
-        style={[styles.fab, { backgroundColor: T.answerGreen }]}
-        onPress={() => navigation.navigate('Setup')}
+        style={[styles.fab, { backgroundColor: T.answerGreen, shadowColor: T.answerGreen }]}
+        onPress={() => navigation.navigate('DialPad')}
         activeOpacity={0.85}
       >
-        <Text style={styles.fabIcon}>📞</Text>
+        <Text style={styles.fabIcon}>＋</Text>
       </TouchableOpacity>
 
-      {/* Bottom nav */}
+      {/* Bottom Nav */}
       <View style={[styles.bottomNav, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-        {[
-          { icon: '🏠', label: 'Home', tab: 'Home' },
-          { icon: '⌨️', label: 'Keypad', tab: 'Keypad' },
-          { icon: '📱', label: 'Voicemail', tab: 'Voicemail' },
-        ].map(item => (
-          <TouchableOpacity
-            key={item.tab}
-            style={styles.navItem}
-            onPress={() => {
-              setActiveTab(item.tab);
-              if (item.tab === 'Keypad') navigation.navigate('Setup');
-            }}
-          >
-            <Text style={styles.navIcon}>{item.icon}</Text>
-            <Text style={[styles.navLabel, { color: activeTab === item.tab ? T.navActive : T.navInactive }]}>
-              {item.label}
-            </Text>
-            {activeTab === item.tab && (
-              <View style={[styles.navIndicator, { backgroundColor: T.navActive }]} />
-            )}
-          </TouchableOpacity>
-        ))}
+        <TouchableOpacity style={styles.navItem}>
+          <Text style={styles.navIcon}>🏠</Text>
+          <Text style={[styles.navLabel, { color: T.navActive }]}>Home</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.navItem}
+          onPress={() => navigation.navigate('Contacts')}
+        >
+          <Text style={styles.navIcon}>👥</Text>
+          <Text style={[styles.navLabel, { color: T.navInactive }]}>Contacts</Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
@@ -252,44 +220,44 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
-  menuIcon: { fontSize: 22 },
-  searchBar: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 24, paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
-  searchIcon: { fontSize: 16 },
-  searchInput: { flex: 1, fontSize: 16, padding: 0 },
-  micIcon: { fontSize: 16 },
-  profileBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  profileText: { color: '#FFF', fontSize: 14, fontWeight: '600' },
-  filterRow: { flexDirection: 'row', paddingHorizontal: 16, borderBottomWidth: 1 },
-  filterTab: { paddingVertical: 12, paddingHorizontal: 16, marginRight: 8 },
-  filterText: { fontSize: 14, fontWeight: '500' },
-  favSection: { paddingTop: 16, paddingHorizontal: 16 },
-  favHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  favTitle: { fontSize: 14, fontWeight: '600' },
-  viewAll: { fontSize: 13 },
-  favItem: { alignItems: 'center', marginHorizontal: 8, width: 56 },
-  favAvatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  favAvatarText: { color: '#FFF', fontSize: 22, fontWeight: '400' },
-  favName: { fontSize: 12, textAlign: 'center' },
-  divider: { height: 1, marginVertical: 8 },
-  sectionLabel: { fontSize: 13, fontWeight: '500', paddingHorizontal: 20, paddingVertical: 8 },
-  callRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 10, gap: 14 },
-  separator: { height: 1, marginLeft: 74 },
-  rowAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  rowAvatarText: { color: '#FFF', fontSize: 18, fontWeight: '400' },
-  rowInfo: { flex: 1 },
-  rowName: { fontSize: 16, fontWeight: '400' },
-  rowSubRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  rowArrow: { fontSize: 12 },
-  rowSub: { fontSize: 13 },
-  rowRight: { alignItems: 'flex-end', gap: 4 },
-  rowTime: { fontSize: 12 },
-  rowCallIcon: { fontSize: 18 },
-  fab: { position: 'absolute', bottom: 80, right: 20, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', elevation: 6 },
-  fabIcon: { fontSize: 24 },
-  bottomNav: { flexDirection: 'row', paddingTop: 8, paddingBottom: 8, borderTopWidth: 1 },
-  navItem: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4 },
+  appBar: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14, borderBottomWidth: 1, gap: 12 },
+  greeting: { gap: 2 },
+  greetingSub: { fontSize: 13 },
+  greetingName: { fontSize: 22, fontWeight: '600', letterSpacing: -0.3 },
+  capsuleSearch: { flexDirection: 'row', alignItems: 'center', borderRadius: 50, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 11, gap: 10 },
+  capsuleIcon: { fontSize: 15 },
+  capsuleTitle: { flex: 1, fontSize: 15, fontWeight: '500', textAlign: 'center', marginLeft: -10 },
+  hamburgerBtn: { gap: 4, alignItems: 'flex-end', paddingLeft: 4 },
+  hamburgerLine: { height: 2, width: 18, borderRadius: 2 },
+  scroll: { flex: 1 },
+  section: { paddingBottom: 4 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10 },
+  sectionTitle: { fontSize: 13, fontWeight: '600', letterSpacing: -0.1 },
+  seeAll: { fontSize: 13 },
+  favRow: { paddingHorizontal: 20, paddingBottom: 16, gap: 16 },
+  favItem: { alignItems: 'center', gap: 6, width: 56 },
+  favAvatarWrapper: { position: 'relative' },
+  favAvatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  favAvatarText: { color: '#FFF', fontSize: 18, fontWeight: '600' },
+  onlineDot: { position: 'absolute', bottom: 1, right: 1, width: 13, height: 13, borderRadius: 7, borderWidth: 2 },
+  favName: { fontSize: 12, textAlign: 'center', width: '100%' },
+  sectionDivider: { height: 8 },
+  groupHeader: { paddingHorizontal: 20, paddingVertical: 8 },
+  groupLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6 },
+  callRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, gap: 14 },
+  callAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  callAvatarText: { color: '#FFF', fontSize: 15, fontWeight: '600' },
+  callInfo: { flex: 1 },
+  callName: { fontSize: 15, fontWeight: '500', marginBottom: 3 },
+  callSubRow: { flexDirection: 'row', alignItems: 'center' },
+  callSub: { fontSize: 13 },
+  callRight: { alignItems: 'flex-end', gap: 6 },
+  callTime: { fontSize: 12 },
+  callBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  fab: { position: 'absolute', right: 20, bottom: 80, width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', elevation: 6, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 12 },
+  fabIcon: { color: '#FFF', fontSize: 24, fontWeight: '300' },
+  bottomNav: { flexDirection: 'row', borderTopWidth: 1, paddingBottom: 8, paddingTop: 8 },
+  navItem: { flex: 1, alignItems: 'center', paddingVertical: 4, gap: 2 },
   navIcon: { fontSize: 22 },
   navLabel: { fontSize: 11, fontWeight: '500' },
-  navIndicator: { width: 20, height: 2, borderRadius: 1, marginTop: 2 },
 });

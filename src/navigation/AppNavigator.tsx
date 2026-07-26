@@ -7,22 +7,42 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import OnboardingScreen from '../screens/OnboardingScreen';
 import LoginScreen from '../screens/LoginScreen';
+import SignUpScreen from '../screens/SignUpScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import HomeScreen from '../screens/HomeScreen';
+import DialPadScreen from '../screens/DialPadScreen';
+import ContactsScreen from '../screens/ContactsScreen';
 import SetupScreen from '../screens/SetupScreen';
 import DialingScreen from '../screens/DialingScreen';
 import InCallScreen from '../screens/InCallScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import ContactSetupScreen from '../screens/ContactSetupScreen';
+import ContactDetailsScreen from '../screens/ContactDetailsScreen';
+import EditContactScreen from '../screens/EditContactScreen';
+import EditProfileScreen from '../screens/EditProfileScreen';
+import SubscriptionScreen from '../screens/SubscriptionScreen';
+import RingtoneScreen from '../screens/RingtoneScreen';
+import TermsScreen from '../screens/TermsScreen';
+import PrivacyScreen from '../screens/PrivacyScreen';
 
 export type RootStackParamList = {
   Onboarding: undefined;
   Login: undefined;
+  SignUp: undefined;
   ForgotPassword: undefined;
   Home: undefined;
+  DialPad: undefined;
+  Contacts: undefined;
   Setup: undefined;
   Settings: undefined;
   ContactSetup: undefined;
+  ContactDetails: { contactId: string };
+  EditContact: { contactId: string };
+  EditProfile: undefined;
+  Subscription: undefined;
+  Ringtone: undefined;
+  Terms: undefined;
+  Privacy: undefined;
   Dialing: {
     personaKey: PersonaKey;
     situation: Situation;
@@ -31,6 +51,7 @@ export type RootStackParamList = {
     contactId?: string;
     voiceId?: string;
     contactName?: string;
+    plan?: string;
   };
   InCall: {
     personaKey: PersonaKey;
@@ -40,6 +61,7 @@ export type RootStackParamList = {
     contactId?: string;
     voiceId?: string;
     contactName?: string;
+    plan?: string;
   };
 };
 
@@ -52,11 +74,9 @@ export default function AppNavigator() {
 
   useEffect(() => {
     async function init() {
-      // Check onboarding status
       const onboarded = await AsyncStorage.getItem('onboarding_complete');
       setOnboardingComplete(onboarded === 'true');
 
-      // Check auth session
       const { data: { session } } = await supabase.auth.getSession();
       setSession(session);
       setLoading(false);
@@ -64,9 +84,7 @@ export default function AppNavigator() {
     init();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setSession(session);
-      }
+      (_event, session) => { setSession(session); }
     );
 
     return () => subscription.unsubscribe();
@@ -74,8 +92,7 @@ export default function AppNavigator() {
 
   if (loading) return null;
 
-  // Determine initial route
-  const getInitialRoute = () => {
+  const getInitialRoute = (): keyof RootStackParamList => {
     if (!onboardingComplete) return 'Onboarding';
     if (session) return 'Home';
     return 'Login';
@@ -87,7 +104,7 @@ export default function AppNavigator() {
         initialRouteName={getInitialRoute()}
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#000000' },
+          contentStyle: { backgroundColor: '#FFFFFF' },
         }}
       >
         <Stack.Screen
@@ -101,6 +118,11 @@ export default function AppNavigator() {
           options={{ animation: 'fade' }}
         />
         <Stack.Screen
+          name="SignUp"
+          component={SignUpScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
           name="ForgotPassword"
           component={ForgotPasswordScreen}
           options={{ animation: 'slide_from_right' }}
@@ -108,6 +130,16 @@ export default function AppNavigator() {
         <Stack.Screen
           name="Home"
           component={HomeScreen}
+          options={{ animation: 'fade' }}
+        />
+        <Stack.Screen
+          name="DialPad"
+          component={DialPadScreen}
+          options={{ animation: 'slide_from_bottom' }}
+        />
+        <Stack.Screen
+          name="Contacts"
+          component={ContactsScreen}
           options={{ animation: 'fade' }}
         />
         <Stack.Screen
@@ -123,6 +155,41 @@ export default function AppNavigator() {
         <Stack.Screen
           name="ContactSetup"
           component={ContactSetupScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="ContactDetails"
+          component={ContactDetailsScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="EditContact"
+          component={EditContactScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="EditProfile"
+          component={EditProfileScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="Subscription"
+          component={SubscriptionScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="Ringtone"
+          component={RingtoneScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="Terms"
+          component={TermsScreen}
+          options={{ animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="Privacy"
+          component={PrivacyScreen}
           options={{ animation: 'slide_from_right' }}
         />
         <Stack.Screen

@@ -1,264 +1,337 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar, TextInput,
-  Alert, ActivityIndicator,
+  StyleSheet, SafeAreaView, StatusBar, Alert, Modal,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../constants/theme';
-import { saveSettings, getSettings, signOut } from '../services/supabase';
+import { supabase, signOut } from '../services/supabase';
 
-const MOODS = ['Happy', 'Sad', 'Anger', 'Boring', 'Dull', 'Excited', 'Anxious', 'Calm'];
-const RELATIONS = ['Parents', 'Siblings', 'Friends', 'Relatives', 'Heads', 'Coworker', 'Stranger', 'Partner'];
+const APP_LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'Hindi — हिंदी' },
+  { code: 'te', label: 'Telugu — తెలుగు' },
+  { code: 'ta', label: 'Tamil — தமிழ்' },
+  { code: 'kn', label: 'Kannada — ಕನ್ನಡ' },
+  { code: 'ml', label: 'Malayalam — മലയാളം' },
+];
+
+const CALL_LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'Hindi — हिंदी' },
+  { code: 'te', label: 'Telugu — తెలుగు' },
+  { code: 'ta', label: 'Tamil — தமிழ்' },
+  { code: 'kn', label: 'Kannada — ಕನ್ನಡ' },
+  { code: 'ml', label: 'Malayalam — മലయാളం' },
+  { code: 'mr', label: 'Marathi — मराठी' },
+  { code: 'gu', label: 'Gujarati — ગુજરાતી' },
+];
 
 export default function SettingsScreen() {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const T = useTheme();
 
-  const [contactName, setContactName] = useState('');
-  const [situation, setSituation] = useState('');
-  const [selectedMood, setSelectedMood] = useState('');
-  const [selectedRelation, setSelectedRelation] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(true);
+  const [userName, setUserName] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [appLanguage, setAppLanguage] = useState('en');
+  const [callLanguage, setCallLanguage] = useState('en');
+  const [showAppLangModal, setShowAppLangModal] = useState(false);
+  const [showCallLangModal, setShowCallLangModal] = useState(false);
 
-  // Load existing settings on mount
-  useEffect(() => {
-    loadSettings();
-  }, []);
+  useEffect(() => { loadUserData(); loadSettings(); }, []);
+
+  const loadUserData = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      setUserName(user.user_metadata?.full_name || 'User');
+      setUserEmail(user.email || '');
+    }
+  };
 
   const loadSettings = async () => {
-    try {
-      const data = await getSettings();
-      if (data) {
-        setContactName(data.contact_name || '');
-        setSituation(data.situation || '');
-        setSelectedMood(data.mood || '');
-        setSelectedRelation(data.relation || '');
-      }
-    } catch (err) {
-      console.log('No existing settings');
-    } finally {
-      setFetching(false);
-    }
+    const al = await AsyncStorage.getItem('app_language');
+    const cl = await AsyncStorage.getItem('call_language');
+    if (al) setAppLanguage(al);
+    if (cl) setCallLanguage(cl);
   };
 
-  const handleSubmit = async () => {
-    if (!contactName.trim()) {
-      Alert.alert('Missing', 'Please enter a contact name.');
-      return;
-    }
-    if (!selectedMood) {
-      Alert.alert('Missing', 'Please select a mood.');
-      return;
-    }
-    if (!selectedRelation) {
-      Alert.alert('Missing', 'Please select a relation.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await saveSettings({
-        contact_name: contactName.trim(),
-        situation: situation.trim(),
-        mood: selectedMood,
-        relation: selectedRelation,
-      });
-      Alert.alert('Saved!', 'Your settings have been saved.', [
-        { text: 'OK', onPress: () => navigation.goBack() }
-      ]);
-    } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to save settings.');
-    } finally {
-      setLoading(false);
-    }
+  const handleAppLanguage = async (code: string) => {
+    setAppLanguage(code);
+    await AsyncStorage.setItem('app_language', code);
+    setShowAppLangModal(false);
   };
 
-  const handleSignOut = async () => {
+  const handleCallLanguage = async (code: string) => {
+    setCallLanguage(code);
+    await AsyncStorage.setItem('call_language', code);
+    setShowCallLangModal(false);
+  };
+
+  const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Sign Out',
-        style: 'destructive',
+        text: 'Sign Out', style: 'destructive',
         onPress: async () => {
           await signOut();
-          navigation.reset({ index: 0, routes: [{ name: 'Login' as never }] });
-        }
-      }
+          navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+        },
+      },
     ]);
   };
 
-  if (fetching) {
-    return (
-      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-        <ActivityIndicator size="large" color={T.blue} style={{ flex: 1 }} />
-      </SafeAreaView>
-    );
-  }
+  const initials = userName
+    .split(' ').filter(Boolean)
+    .map((w: string) => w[0]).join('')
+    .toUpperCase().slice(0, 2) || 'U';
+
+  const getLangLabel = (code: string, list: typeof APP_LANGUAGES) =>
+    list.find(l => l.code === code)?.label.split(' — ')[0] || 'English';
+
+  const SettingRow = ({ icon, label, sub, onPress, danger, noArrow }: {
+    icon: string; label: string; sub?: string;
+    onPress?: () => void; danger?: boolean; noArrow?: boolean;
+  }) => (
+    <TouchableOpacity
+      style={[styles.row, { borderBottomColor: T.divider }]}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <View style={[styles.rowIcon, {
+        backgroundColor: danger ? T.endRed + '18' : T.answerGreen + '14',
+      }]}>
+        <Text style={styles.rowIconText}>{icon}</Text>
+      </View>
+      <View style={styles.rowContent}>
+        <Text style={[styles.rowLabel, { color: danger ? T.endRed : T.textPrimary }]}>
+          {label}
+        </Text>
+        {sub && <Text style={[styles.rowSub, { color: T.textMuted }]}>{sub}</Text>}
+      </View>
+      {!noArrow && <Text style={[styles.rowArrow, { color: T.textMuted }]}>›</Text>}
+    </TouchableOpacity>
+  );
+
+  const LangModal = ({ visible, onClose, title, languages, selected, onSelect }: {
+    visible: boolean; onClose: () => void; title: string;
+    languages: typeof APP_LANGUAGES; selected: string;
+    onSelect: (code: string) => void;
+  }) => (
+    <Modal visible={visible} transparent animationType="slide">
+      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
+        <View style={[styles.modalSheet, { backgroundColor: T.navBg }]}>
+          <View style={[styles.modalHandle, { backgroundColor: T.divider }]} />
+          <Text style={[styles.modalTitle, { color: T.textPrimary }]}>{title}</Text>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {languages.map(lang => (
+              <TouchableOpacity
+                key={lang.code}
+                style={[
+                  styles.langRow,
+                  { borderBottomColor: T.divider },
+                  selected === lang.code && { backgroundColor: T.answerGreen + '10' },
+                ]}
+                onPress={() => onSelect(lang.code)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.langLabel, {
+                  color: selected === lang.code ? T.answerGreen : T.textPrimary,
+                }]}>
+                  {lang.label}
+                </Text>
+                {selected === lang.code && (
+                  <Text style={[styles.checkmark, { color: T.answerGreen }]}>✓</Text>
+                )}
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-      <StatusBar barStyle={T.bg === '#FFFFFF' ? 'dark-content' : 'light-content'} backgroundColor={T.bg} />
+      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: T.divider }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={[styles.backBtn, { color: T.blue }]}>← Back</Text>
+      <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Settings</Text>
-        <TouchableOpacity onPress={handleSignOut}>
-          <Text style={[styles.signOutBtn, { color: T.textRed }]}>Sign Out</Text>
-        </TouchableOpacity>
+        <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView showsVerticalScrollIndicator={false}>
 
-        {/* Contact Name */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>CONTACT NAME</Text>
-        <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
-          <TextInput
-            style={[styles.input, { color: T.textPrimary }]}
-            placeholder="Enter name (e.g. Priya, Rahul...)"
-            placeholderTextColor={T.textMuted}
-            value={contactName}
-            onChangeText={setContactName}
-            maxLength={40}
-          />
-        </View>
-
-        {/* Voice File */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>VOICE FILE</Text>
-        <TouchableOpacity
-          style={[styles.uploadBtn, { backgroundColor: T.surface, borderColor: T.divider }]}
-          onPress={() => Alert.alert('Coming Soon', 'Voice file upload coming in next update.')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.uploadIcon}>🎵</Text>
-          <View style={styles.uploadInfo}>
-            <Text style={[styles.uploadTitle, { color: T.textPrimary }]}>Upload Voice File</Text>
-            <Text style={[styles.uploadSub, { color: T.textSecondary }]}>30–60 seconds • MP3 or M4A</Text>
+        {/* Profile Card */}
+        <View style={[styles.profileCard, { backgroundColor: T.navBg }]}>
+          <View style={[styles.profileAvatar, { backgroundColor: '#4F5BD5' }]}>
+            <Text style={styles.profileInitials}>{initials}</Text>
           </View>
-          <Text style={[styles.uploadArrow, { color: T.textMuted }]}>›</Text>
-        </TouchableOpacity>
+          <View style={styles.profileInfo}>
+            <Text style={[styles.profileName, { color: T.textPrimary }]}>{userName}</Text>
+            <Text style={[styles.profileEmail, { color: T.textSecondary }]}>{userEmail}</Text>
+            <View style={[styles.planBadge, { backgroundColor: T.blue + '18' }]}>
+              <Text style={[styles.planBadgeText, { color: T.blue }]}>FREE PLAN</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={[styles.editBtn, { backgroundColor: T.answerGreen + '14' }]}
+            onPress={() => navigation.navigate('EditProfile')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.editBtnText, { color: T.answerGreen }]}>Edit</Text>
+          </TouchableOpacity>
+        </View>
 
-        {/* Situation */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>SITUATION</Text>
-        <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
-          <TextInput
-            style={[styles.inputMulti, { color: T.textPrimary }]}
-            placeholder="Describe the situation briefly... (max 60 characters)"
-            placeholderTextColor={T.textMuted}
-            value={situation}
-            onChangeText={(t) => setSituation(t.slice(0, 60))}
-            multiline
-            numberOfLines={3}
-            maxLength={60}
+        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+
+        {/* Account */}
+        <View style={[styles.section, { backgroundColor: T.navBg }]}>
+          <Text style={[styles.sectionHeader, { color: T.textMuted }]}>ACCOUNT</Text>
+          <SettingRow
+            icon="👤"
+            label="Edit Profile"
+            onPress={() => navigation.navigate('EditProfile')}
           />
-          <Text style={[styles.charCount, { color: T.textMuted }]}>{situation.length}/60</Text>
+          <SettingRow
+            icon="💳"
+            label="Subscription"
+            sub="Free Plan"
+            onPress={() => navigation.navigate('Subscription')}
+          />
         </View>
 
-        {/* Mood */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>MOOD</Text>
-        <View style={styles.chipGrid}>
-          {MOODS.map(mood => {
-            const isSelected = selectedMood === mood;
-            return (
-              <TouchableOpacity
-                key={mood}
-                style={[
-                  styles.chip,
-                  { backgroundColor: T.surface, borderColor: T.divider },
-                  isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue },
-                ]}
-                onPress={() => setSelectedMood(mood)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.chipText, { color: isSelected ? T.blue : T.textPrimary }]}>
-                  {mood}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+
+        {/* Preferences */}
+        <View style={[styles.section, { backgroundColor: T.navBg }]}>
+          <Text style={[styles.sectionHeader, { color: T.textMuted }]}>PREFERENCES</Text>
+
+          <SettingRow
+            icon="🔔"
+            label="Ringtone"
+            sub="Default"
+            onPress={() => navigation.navigate('Ringtone')}
+          />
+
+          {/* App Language */}
+          <TouchableOpacity
+            style={[styles.row, { borderBottomColor: T.divider }]}
+            onPress={() => setShowAppLangModal(true)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
+              <Text style={styles.rowIconText}>🌐</Text>
+            </View>
+            <View style={styles.rowContent}>
+              <Text style={[styles.rowLabel, { color: T.textPrimary }]}>App Language</Text>
+              <Text style={[styles.rowSub, { color: T.textMuted }]}>
+                {getLangLabel(appLanguage, APP_LANGUAGES)}
+              </Text>
+            </View>
+            <Text style={[styles.rowArrow, { color: T.textMuted }]}>›</Text>
+          </TouchableOpacity>
+
+          {/* Call Language */}
+          <TouchableOpacity
+            style={[styles.row, { borderBottomColor: T.divider }]}
+            onPress={() => setShowCallLangModal(true)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
+              <Text style={styles.rowIconText}>🗣️</Text>
+            </View>
+            <View style={styles.rowContent}>
+              <Text style={[styles.rowLabel, { color: T.textPrimary }]}>Call Language</Text>
+              <Text style={[styles.rowSub, { color: T.textMuted }]}>
+                {getLangLabel(callLanguage, CALL_LANGUAGES)}
+              </Text>
+            </View>
+            <Text style={[styles.rowArrow, { color: T.textMuted }]}>›</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Relation */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>RELATION</Text>
-        <View style={styles.chipGrid}>
-          {RELATIONS.map(rel => {
-            const isSelected = selectedRelation === rel;
-            return (
-              <TouchableOpacity
-                key={rel}
-                style={[
-                  styles.chip,
-                  { backgroundColor: T.surface, borderColor: T.divider },
-                  isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue },
-                ]}
-                onPress={() => setSelectedRelation(rel)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.chipText, { color: isSelected ? T.blue : T.textPrimary }]}>
-                  {rel}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+
+        {/* Legal */}
+        <View style={[styles.section, { backgroundColor: T.navBg }]}>
+          <Text style={[styles.sectionHeader, { color: T.textMuted }]}>LEGAL & SUPPORT</Text>
+          <SettingRow
+            icon="📄"
+            label="Terms of Service"
+            onPress={() => navigation.navigate('Terms')}
+          />
+          <SettingRow
+            icon="🛡️"
+            label="Privacy Policy"
+            onPress={() => navigation.navigate('Privacy')}
+          />
         </View>
 
-        <View style={{ height: 120 }} />
+        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+
+        {/* Sign Out */}
+        <View style={[styles.section, { backgroundColor: T.navBg, marginBottom: 24 }]}>
+          <SettingRow icon="🚪" label="Sign Out" onPress={handleSignOut} danger noArrow />
+        </View>
+
       </ScrollView>
 
-      {/* Bottom buttons */}
-      <View style={[styles.bottomBar, { backgroundColor: T.bg, borderTopColor: T.divider }]}>
-        <TouchableOpacity
-          style={[styles.cancelBtn, { borderColor: T.divider }]}
-          onPress={() => navigation.goBack()}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.cancelText, { color: T.textSecondary }]}>Cancel</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.submitBtn, { backgroundColor: T.blue }]}
-          onPress={handleSubmit}
-          activeOpacity={0.85}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.submitText}>Submit</Text>
-          )}
-        </TouchableOpacity>
-      </View>
+      <LangModal
+        visible={showAppLangModal}
+        onClose={() => setShowAppLangModal(false)}
+        title="App Language"
+        languages={APP_LANGUAGES}
+        selected={appLanguage}
+        onSelect={handleAppLanguage}
+      />
+      <LangModal
+        visible={showCallLangModal}
+        onClose={() => setShowCallLangModal(false)}
+        title="Call Language"
+        languages={CALL_LANGUAGES}
+        selected={callLanguage}
+        onSelect={handleCallLanguage}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1 },
-  backBtn: { fontSize: 15, fontWeight: '500' },
-  headerTitle: { fontSize: 18, fontWeight: '500' },
-  signOutBtn: { fontSize: 14, fontWeight: '500' },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 8 },
-  label: { fontSize: 11, fontWeight: '600', letterSpacing: 1.2, marginTop: 24, marginBottom: 10 },
-  inputWrapper: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 4 },
-  input: { fontSize: 16, paddingVertical: 12 },
-  inputMulti: { fontSize: 15, paddingVertical: 12, minHeight: 80, textAlignVertical: 'top' },
-  charCount: { fontSize: 11, textAlign: 'right', paddingBottom: 8 },
-  uploadBtn: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1, padding: 16, gap: 12 },
-  uploadIcon: { fontSize: 28 },
-  uploadInfo: { flex: 1 },
-  uploadTitle: { fontSize: 15, fontWeight: '500' },
-  uploadSub: { fontSize: 12, marginTop: 2 },
-  uploadArrow: { fontSize: 22 },
-  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1 },
-  chipText: { fontSize: 14, fontWeight: '500' },
-  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', paddingHorizontal: 20, paddingBottom: 36, paddingTop: 16, borderTopWidth: 1, gap: 12 },
-  cancelBtn: { flex: 1, borderRadius: 28, paddingVertical: 14, alignItems: 'center', borderWidth: 1.5 },
-  cancelText: { fontSize: 16, fontWeight: '500' },
-  submitBtn: { flex: 2, borderRadius: 28, paddingVertical: 14, alignItems: 'center', elevation: 4 },
-  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1 },
+  backBtn: { width: 40 },
+  backIcon: { fontSize: 22 },
+  headerTitle: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
+  profileCard: { flexDirection: 'row', alignItems: 'center', padding: 20, gap: 14 },
+  profileAvatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  profileInitials: { color: '#FFF', fontSize: 20, fontWeight: '700' },
+  profileInfo: { flex: 1, gap: 3 },
+  profileName: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
+  profileEmail: { fontSize: 13 },
+  planBadge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 8, marginTop: 2 },
+  planBadgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  editBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 18 },
+  editBtnText: { fontSize: 14, fontWeight: '600' },
+  dividerBlock: { height: 8 },
+  section: { paddingBottom: 4 },
+  sectionHeader: { fontSize: 11, fontWeight: '600', letterSpacing: 0.8, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, gap: 14 },
+  rowIcon: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  rowIconText: { fontSize: 17 },
+  rowContent: { flex: 1 },
+  rowLabel: { fontSize: 15 },
+  rowSub: { fontSize: 13, marginTop: 1 },
+  rowArrow: { fontSize: 22 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingBottom: 40, maxHeight: '70%' },
+  modalHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginVertical: 12 },
+  modalTitle: { fontSize: 18, fontWeight: '600', marginBottom: 16, letterSpacing: -0.2 },
+  langRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1 },
+  langLabel: { flex: 1, fontSize: 15 },
+  checkmark: { fontSize: 18, fontWeight: '600' },
 });
