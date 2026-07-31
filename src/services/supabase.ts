@@ -33,9 +33,19 @@ export async function signIn(email: string, password: string) {
   return data;
 }
 
-export async function signOut() {
-  const { error } = await supabase.auth.signOut();
+export async function signInWithGoogle() {
+  const redirectUrl = 'chai://auth-callback';
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: redirectUrl,
+      skipBrowserRedirect: true,
+    },
+  });
+
   if (error) throw error;
+  return data.url;
 }
 
 export async function getCurrentUser() {
