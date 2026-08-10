@@ -1,20 +1,22 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar,
+  View, Text, TouchableOpacity, FlatList,
+  StyleSheet, StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 const RINGTONES = [
-  'Default',
-  'Classic Bell',
-  'Digital Wave',
-  'Soft Chime',
-  'Morning Breeze',
-  'Jazz Ring',
-  'Nature Sounds',
-  'Simple Tone',
+  { id: '1', name: 'Default' },
+  { id: '2', name: 'Classic Bell' },
+  { id: '3', name: 'Digital Wave' },
+  { id: '4', name: 'Soft Chime' },
+  { id: '5', name: 'Morning Breeze' },
+  { id: '6', name: 'Jazz Ring' },
+  { id: '7', name: 'Nature Sounds' },
+  { id: '8', name: 'Simple Tone' },
 ];
 
 export default function RingtoneScreen() {
@@ -27,76 +29,85 @@ export default function RingtoneScreen() {
     setPlaying(p => p === name ? null : name);
   };
 
+  const renderItem = ({ item, index }: { item: typeof RINGTONES[0]; index: number }) => {
+    const isSelected = selected === item.name;
+    const isPlaying = playing === item.name;
+    return (
+      <TouchableOpacity
+        style={[
+          styles.row,
+          { borderBottomColor: T.divider, backgroundColor: T.navBg },
+          isSelected && { backgroundColor: T.answerGreen + '08' },
+          index === RINGTONES.length - 1 && { borderBottomWidth: 0 },
+        ]}
+        onPress={() => setSelected(item.name)}
+        activeOpacity={0.7}
+      >
+        <View style={[styles.iconBox, { backgroundColor: T.answerGreen + '14' }]}>
+          <Text style={styles.iconText}>🎵</Text>
+        </View>
+
+        <Text
+          style={[
+            styles.ringtoneName,
+            { color: isSelected ? T.answerGreen : T.textPrimary },
+            isSelected && { fontWeight: '600' },
+          ]}
+          numberOfLines={1}
+        >
+          {item.name}
+        </Text>
+
+        <TouchableOpacity
+          style={[styles.playBtn, { backgroundColor: T.surface }]}
+          onPress={() => handlePlay(item.name)}
+          activeOpacity={0.7}
+          hitSlop={HIT_SLOP}
+        >
+          <Text style={styles.playIcon}>{isPlaying ? '⏸' : '▶'}</Text>
+        </TouchableOpacity>
+
+        {isSelected && (
+          <View style={[styles.selectedDot, { backgroundColor: T.answerGreen }]} />
+        )}
+      </TouchableOpacity>
+    );
+  };
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: T.bg }]}
+      edges={['top', 'left', 'right']}
+    >
       <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          hitSlop={HIT_SLOP}
+        >
           <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Ringtone</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerRight} />
       </View>
 
-      {/* Ringtone List */}
-      <ScrollView
-        style={styles.scroll}
+      {/* List */}
+      <FlatList
+        data={RINGTONES}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
         showsVerticalScrollIndicator={false}
-      >
-        <View style={[styles.listCard, { backgroundColor: T.navBg }]}>
-          {RINGTONES.map((name, index) => {
-            const isSelected = selected === name;
-            const isPlaying = playing === name;
-            return (
-              <TouchableOpacity
-                key={name}
-                style={[
-                  styles.row,
-                  { borderBottomColor: T.divider },
-                  index === RINGTONES.length - 1 && { borderBottomWidth: 0 },
-                  isSelected && { backgroundColor: T.answerGreen + '08' },
-                ]}
-                onPress={() => setSelected(name)}
-                activeOpacity={0.7}
-              >
-                {/* Music icon */}
-                <View style={[styles.iconBox, { backgroundColor: T.answerGreen + '14' }]}>
-                  <Text style={styles.iconText}>🎵</Text>
-                </View>
-
-                {/* Name */}
-                <Text style={[
-                  styles.ringtoneName,
-                  { color: isSelected ? T.answerGreen : T.textPrimary },
-                  isSelected && { fontWeight: '600' },
-                ]}>
-                  {name}
-                </Text>
-
-                {/* Play/Pause button */}
-                <TouchableOpacity
-                  style={[styles.playBtn, { backgroundColor: T.surface }]}
-                  onPress={() => handlePlay(name)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.playIcon}>{isPlaying ? '⏸' : '▶'}</Text>
-                </TouchableOpacity>
-
-                {/* Selected dot */}
-                {isSelected && (
-                  <View style={[styles.selectedDot, { backgroundColor: T.answerGreen }]} />
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-        <View style={{ height: 100 }} />
-      </ScrollView>
+        contentContainerStyle={styles.listContent}
+      />
 
       {/* Save Button */}
-      <View style={[styles.bottomBar, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+      <SafeAreaView
+        edges={['bottom']}
+        style={[styles.bottomBar, { backgroundColor: T.navBg, borderTopColor: T.divider }]}
+      >
         <TouchableOpacity
           style={[styles.saveBtn, { backgroundColor: T.answerGreen }]}
           onPress={() => navigation.goBack()}
@@ -104,7 +115,7 @@ export default function RingtoneScreen() {
         >
           <Text style={styles.saveBtnText}>Save Selection</Text>
         </TouchableOpacity>
-      </View>
+      </SafeAreaView>
     </SafeAreaView>
   );
 }
@@ -114,68 +125,68 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
   },
-  backBtn: { width: 40 },
-  backIcon: { fontSize: 22 },
+  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
+  backIcon: { fontSize: FONT.xxl },
   headerTitle: {
     flex: 1,
-    fontSize: 17,
+    fontSize: FONT.lg,
     fontWeight: '600',
     textAlign: 'center',
     letterSpacing: -0.2,
   },
-  scroll: { flex: 1 },
-  listCard: { marginTop: 0 },
+  headerRight: { width: TOUCH.sm },
+  listContent: { flexGrow: 1 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
-    gap: 14,
+    gap: SPACING.md,
+    minHeight: TOUCH.lg,
   },
   iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: rw(36),
+    height: rw(36),
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  iconText: { fontSize: 17 },
-  ringtoneName: { flex: 1, fontSize: 15 },
+  iconText: { fontSize: FONT.lg },
+  ringtoneName: { flex: 1, fontSize: FONT.md },
   playBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: TOUCH.sm,
+    height: TOUCH.sm,
+    borderRadius: rw(17),
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  playIcon: { fontSize: 13 },
+  playIcon: { fontSize: FONT.sm },
   selectedDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
+    width: rs(9),
+    height: rs(9),
+    borderRadius: rs(5),
     flexShrink: 0,
   },
   bottomBar: {
-    padding: 20,
-    paddingBottom: 28,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.lg,
     borderTopWidth: 1,
   },
   saveBtn: {
-    height: 54,
-    borderRadius: 27,
+    minHeight: TOUCH.lg,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 4,
+    paddingVertical: SPACING.md,
   },
-  saveBtnText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  saveBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
 });

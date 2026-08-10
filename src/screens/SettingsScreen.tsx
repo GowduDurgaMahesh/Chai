@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar, Alert, Modal,
+  StyleSheet, StatusBar, Alert, Modal,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../constants/theme';
 import { supabase, signOut } from '../services/supabase';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 const APP_LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -23,7 +25,7 @@ const CALL_LANGUAGES = [
   { code: 'te', label: 'Telugu — తెలుగు' },
   { code: 'ta', label: 'Tamil — தமிழ்' },
   { code: 'kn', label: 'Kannada — ಕನ್ನಡ' },
-  { code: 'ml', label: 'Malayalam — മലయാളం' },
+  { code: 'ml', label: 'Malayalam — മലയാളം' },
   { code: 'mr', label: 'Marathi — मराठी' },
   { code: 'gu', label: 'Gujarati — ગુજરાતી' },
 ];
@@ -97,6 +99,7 @@ export default function SettingsScreen() {
       style={[styles.row, { borderBottomColor: T.divider }]}
       onPress={onPress}
       activeOpacity={0.7}
+      hitSlop={HIT_SLOP}
     >
       <View style={[styles.rowIcon, {
         backgroundColor: danger ? T.endRed + '18' : T.answerGreen + '14',
@@ -104,10 +107,17 @@ export default function SettingsScreen() {
         <Text style={styles.rowIconText}>{icon}</Text>
       </View>
       <View style={styles.rowContent}>
-        <Text style={[styles.rowLabel, { color: danger ? T.endRed : T.textPrimary }]}>
+        <Text
+          style={[styles.rowLabel, { color: danger ? T.endRed : T.textPrimary }]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
-        {sub && <Text style={[styles.rowSub, { color: T.textMuted }]}>{sub}</Text>}
+        {sub && (
+          <Text style={[styles.rowSub, { color: T.textMuted }]} numberOfLines={1}>
+            {sub}
+          </Text>
+        )}
       </View>
       {!noArrow && <Text style={[styles.rowArrow, { color: T.textMuted }]}>›</Text>}
     </TouchableOpacity>
@@ -118,9 +128,12 @@ export default function SettingsScreen() {
     languages: typeof APP_LANGUAGES; selected: string;
     onSelect: (code: string) => void;
   }) => (
-    <Modal visible={visible} transparent animationType="slide">
+    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent>
       <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
-        <View style={[styles.modalSheet, { backgroundColor: T.navBg }]}>
+        <SafeAreaView
+          edges={['bottom']}
+          style={[styles.modalSheet, { backgroundColor: T.navBg }]}
+        >
           <View style={[styles.modalHandle, { backgroundColor: T.divider }]} />
           <Text style={[styles.modalTitle, { color: T.textPrimary }]}>{title}</Text>
           <ScrollView showsVerticalScrollIndicator={false}>
@@ -135,9 +148,12 @@ export default function SettingsScreen() {
                 onPress={() => onSelect(lang.code)}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.langLabel, {
-                  color: selected === lang.code ? T.answerGreen : T.textPrimary,
-                }]}>
+                <Text
+                  style={[styles.langLabel, {
+                    color: selected === lang.code ? T.answerGreen : T.textPrimary,
+                  }]}
+                  numberOfLines={1}
+                >
                   {lang.label}
                 </Text>
                 {selected === lang.code && (
@@ -146,34 +162,47 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </TouchableOpacity>
     </Modal>
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: T.bg }]}
+      edges={['top', 'left', 'right']}
+    >
       <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          hitSlop={HIT_SLOP}
+        >
           <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Settings</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerRight} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Profile Card */}
         <View style={[styles.profileCard, { backgroundColor: T.navBg }]}>
           <View style={[styles.profileAvatar, { backgroundColor: '#4F5BD5' }]}>
             <Text style={styles.profileInitials}>{initials}</Text>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={[styles.profileName, { color: T.textPrimary }]}>{userName}</Text>
-            <Text style={[styles.profileEmail, { color: T.textSecondary }]}>{userEmail}</Text>
+            <Text style={[styles.profileName, { color: T.textPrimary }]} numberOfLines={1}>
+              {userName}
+            </Text>
+            <Text style={[styles.profileEmail, { color: T.textSecondary }]} numberOfLines={1}>
+              {userEmail}
+            </Text>
             <View style={[styles.planBadge, { backgroundColor: T.blue + '18' }]}>
               <Text style={[styles.planBadgeText, { color: T.blue }]}>FREE PLAN</Text>
             </View>
@@ -182,6 +211,7 @@ export default function SettingsScreen() {
             style={[styles.editBtn, { backgroundColor: T.answerGreen + '14' }]}
             onPress={() => navigation.navigate('EditProfile')}
             activeOpacity={0.8}
+            hitSlop={HIT_SLOP}
           >
             <Text style={[styles.editBtnText, { color: T.answerGreen }]}>Edit</Text>
           </TouchableOpacity>
@@ -275,10 +305,11 @@ export default function SettingsScreen() {
         <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
 
         {/* Sign Out */}
-        <View style={[styles.section, { backgroundColor: T.navBg, marginBottom: 24 }]}>
+        <View style={[styles.section, { backgroundColor: T.navBg }]}>
           <SettingRow icon="🚪" label="Sign Out" onPress={handleSignOut} danger noArrow />
         </View>
 
+        <SafeAreaView edges={['bottom']} style={styles.bottomPad} />
       </ScrollView>
 
       <LangModal
@@ -303,35 +334,122 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1 },
-  backBtn: { width: 40 },
-  backIcon: { fontSize: 22 },
-  headerTitle: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
-  profileCard: { flexDirection: 'row', alignItems: 'center', padding: 20, gap: 14 },
-  profileAvatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  profileInitials: { color: '#FFF', fontSize: 20, fontWeight: '700' },
-  profileInfo: { flex: 1, gap: 3 },
-  profileName: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
-  profileEmail: { fontSize: 13 },
-  planBadge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 8, marginTop: 2 },
-  planBadgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  editBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 18 },
-  editBtnText: { fontSize: 14, fontWeight: '600' },
-  dividerBlock: { height: 8 },
-  section: { paddingBottom: 4 },
-  sectionHeader: { fontSize: 11, fontWeight: '600', letterSpacing: 0.8, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, gap: 14 },
-  rowIcon: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  rowIconText: { fontSize: 17 },
-  rowContent: { flex: 1 },
-  rowLabel: { fontSize: 15 },
-  rowSub: { fontSize: 13, marginTop: 1 },
-  rowArrow: { fontSize: 22 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingBottom: 40, maxHeight: '70%' },
-  modalHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginVertical: 12 },
-  modalTitle: { fontSize: 18, fontWeight: '600', marginBottom: 16, letterSpacing: -0.2 },
-  langRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, borderBottomWidth: 1 },
-  langLabel: { flex: 1, fontSize: 15 },
-  checkmark: { fontSize: 18, fontWeight: '600' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+  },
+  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
+  backIcon: { fontSize: FONT.xxl },
+  headerTitle: {
+    flex: 1,
+    fontSize: FONT.lg,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -0.2,
+  },
+  headerRight: { width: TOUCH.sm },
+  scrollContent: { flexGrow: 1 },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: SPACING.xl,
+    gap: SPACING.md,
+  },
+  profileAvatar: {
+    width: rw(52),
+    height: rw(52),
+    borderRadius: rw(26),
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  profileInitials: { color: '#FFF', fontSize: FONT.xl, fontWeight: '700' },
+  profileInfo: { flex: 1, gap: rs(3), minWidth: 0 },
+  profileName: { fontSize: FONT.lg, fontWeight: '600', letterSpacing: -0.2 },
+  profileEmail: { fontSize: FONT.sm },
+  planBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: rs(3),
+    borderRadius: RADIUS.sm,
+    marginTop: rs(2),
+  },
+  planBadgeText: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.5 },
+  editBtn: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.pill,
+    flexShrink: 0,
+  },
+  editBtnText: { fontSize: FONT.sm, fontWeight: '600' },
+  dividerBlock: { height: SPACING.sm },
+  section: { paddingBottom: rs(4) },
+  sectionHeader: {
+    fontSize: FONT.xs,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.md,
+    paddingBottom: rs(6),
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    gap: SPACING.md,
+    minHeight: TOUCH.md,
+  },
+  rowIcon: {
+    width: rw(34),
+    height: rw(34),
+    borderRadius: RADIUS.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rowIconText: { fontSize: FONT.lg },
+  rowContent: { flex: 1, minWidth: 0 },
+  rowLabel: { fontSize: FONT.md },
+  rowSub: { fontSize: FONT.sm, marginTop: rs(1) },
+  rowArrow: { fontSize: FONT.xxl, flexShrink: 0 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.xl,
+    maxHeight: '70%',
+  },
+  modalHandle: {
+    width: rw(36),
+    height: rs(4),
+    borderRadius: rs(2),
+    alignSelf: 'center',
+    marginVertical: SPACING.md,
+  },
+  modalTitle: {
+    fontSize: FONT.xl,
+    fontWeight: '600',
+    marginBottom: SPACING.lg,
+    letterSpacing: -0.2,
+  },
+  langRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: SPACING.lg,
+    borderBottomWidth: 1,
+    minHeight: TOUCH.md,
+  },
+  langLabel: { flex: 1, fontSize: FONT.md },
+  checkmark: { fontSize: FONT.xl, fontWeight: '600' },
+  bottomPad: { height: SPACING.xl },
 });

@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar, TextInput,
+  StyleSheet, StatusBar, TextInput,
   Alert, ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import { useTheme } from '../constants/theme';
 import { cloneVoice } from '../services/elevenlabs';
 import { supabase } from '../services/supabase';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 const MOODS = ['Happy', 'Sad', 'Calm', 'Excited', 'Worried', 'Playful', 'Serious', 'Warm'];
 const RELATIONS = ['Parent', 'Sibling', 'Friend', 'Partner', 'Relative', 'Coworker', 'Stranger'];
@@ -31,7 +33,6 @@ export default function ContactSetupScreen() {
         type: 'audio/*',
         copyToCacheDirectory: true,
       });
-
       if (!result.canceled && result.assets[0]) {
         const file = result.assets[0];
         if (file.size && file.size > 10 * 1024 * 1024) {
@@ -40,58 +41,34 @@ export default function ContactSetupScreen() {
         }
         setVoiceFile(file);
       }
-    } catch (err) {
+    } catch {
       Alert.alert('Error', 'Could not pick file.');
     }
   };
 
   const handleSave = async () => {
-    if (!name.trim()) {
-      Alert.alert('Missing', 'Please enter a contact name.');
-      return;
-    }
-    if (!selectedMood) {
-      Alert.alert('Missing', 'Please select a mood.');
-      return;
-    }
-    if (!selectedRelation) {
-      Alert.alert('Missing', 'Please select a relation.');
-      return;
-    }
+    if (!name.trim()) { Alert.alert('Missing', 'Please enter a contact name.'); return; }
+    if (!selectedMood) { Alert.alert('Missing', 'Please select a mood.'); return; }
+    if (!selectedRelation) { Alert.alert('Missing', 'Please select a relation.'); return; }
 
     setLoading(true);
     try {
       let voiceId = null;
-
       if (voiceFile) {
-        Alert.alert(
-          'Cloning Voice',
-          `Creating ${name}'s voice... This takes 30-60 seconds.`
-        );
-        voiceId = await cloneVoice(
-          name,
-          voiceFile.uri,
-          `Voice of ${name}, ${selectedRelation}`
-        );
+        voiceId = await cloneVoice(name, voiceFile.uri, `Voice of ${name}, ${selectedRelation}`);
       }
-
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not logged in');
-
-      const { error } = await supabase
-        .from('contacts')
-        .insert({
-          user_id: user.id,
-          name: name.trim(),
-          phone: phone.trim() || null,
-          relation: selectedRelation,
-          mood: selectedMood,
-          situation: situation.trim(),
-          voice_id: voiceId,
-        });
-
+      const { error } = await supabase.from('contacts').insert({
+        user_id: user.id,
+        name: name.trim(),
+        phone: phone.trim() || null,
+        relation: selectedRelation,
+        mood: selectedMood,
+        situation: situation.trim(),
+        voice_id: voiceId,
+      });
       if (error) throw error;
-
       Alert.alert(
         '✅ Contact Saved!',
         voiceId
@@ -107,21 +84,24 @@ export default function ContactSetupScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={HIT_SLOP}>
           <Text style={[styles.backBtn, { color: T.blue }]}>← Back</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>New Contact</Text>
-        <View style={{ width: 60 }} />
+        <View style={styles.headerRight} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-
-        {/* Contact Name */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Name */}
         <Text style={[styles.label, { color: T.textSecondary }]}>CONTACT NAME</Text>
         <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
           <TextInput
@@ -131,10 +111,11 @@ export default function ContactSetupScreen() {
             value={name}
             onChangeText={setName}
             maxLength={40}
+            returnKeyType="next"
           />
         </View>
 
-        {/* Phone Number (optional) */}
+        {/* Phone */}
         <Text style={[styles.label, { color: T.textSecondary }]}>PHONE NUMBER (OPTIONAL)</Text>
         <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
           <TextInput
@@ -147,14 +128,14 @@ export default function ContactSetupScreen() {
             maxLength={20}
           />
         </View>
-        <Text style={[styles.labelSub, { color: T.textMuted, marginTop: -6 }]}>
+        <Text style={[styles.labelSub, { color: T.textMuted }]}>
           Not used for real calls — reference only
         </Text>
 
         {/* Voice File */}
         <Text style={[styles.label, { color: T.textSecondary }]}>VOICE FILE</Text>
         <Text style={[styles.labelSub, { color: T.textMuted }]}>
-          Upload 30–60 sec audio of this person's voice for realistic cloning
+          Upload 30–60 sec audio for realistic voice cloning
         </Text>
         <TouchableOpacity
           style={[
@@ -166,7 +147,7 @@ export default function ContactSetupScreen() {
         >
           <Text style={styles.uploadIcon}>{voiceFile ? '✅' : '🎵'}</Text>
           <View style={styles.uploadInfo}>
-            <Text style={[styles.uploadTitle, { color: T.textPrimary }]}>
+            <Text style={[styles.uploadTitle, { color: T.textPrimary }]} numberOfLines={1}>
               {voiceFile ? voiceFile.name : 'Upload Voice File'}
             </Text>
             <Text style={[styles.uploadSub, { color: T.textSecondary }]}>
@@ -184,10 +165,11 @@ export default function ContactSetupScreen() {
             placeholder="Why are they calling? (max 60 characters)"
             placeholderTextColor={T.textMuted}
             value={situation}
-            onChangeText={(t) => setSituation(t.slice(0, 60))}
+            onChangeText={t => setSituation(t.slice(0, 60))}
             multiline
             numberOfLines={2}
             maxLength={60}
+            textAlignVertical="top"
           />
           <Text style={[styles.charCount, { color: T.textMuted }]}>{situation.length}/60</Text>
         </View>
@@ -202,8 +184,10 @@ export default function ContactSetupScreen() {
                 key={mood}
                 style={[
                   styles.chip,
-                  { backgroundColor: T.surface, borderColor: T.divider },
-                  isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue },
+                  {
+                    backgroundColor: isSelected ? T.controlBgActive : T.surface,
+                    borderColor: isSelected ? T.blue : T.divider,
+                  },
                 ]}
                 onPress={() => setSelectedMood(mood)}
                 activeOpacity={0.8}
@@ -226,8 +210,10 @@ export default function ContactSetupScreen() {
                 key={rel}
                 style={[
                   styles.chip,
-                  { backgroundColor: T.surface, borderColor: T.divider },
-                  isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue },
+                  {
+                    backgroundColor: isSelected ? T.controlBgActive : T.surface,
+                    borderColor: isSelected ? T.blue : T.divider,
+                  },
                 ]}
                 onPress={() => setSelectedRelation(rel)}
                 activeOpacity={0.8}
@@ -240,7 +226,7 @@ export default function ContactSetupScreen() {
           })}
         </View>
 
-        <View style={{ height: 120 }} />
+        <View style={styles.bottomSpacer} />
       </ScrollView>
 
       {/* Bottom buttons */}
@@ -253,7 +239,7 @@ export default function ContactSetupScreen() {
           <Text style={[styles.cancelText, { color: T.textSecondary }]}>Cancel</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.submitBtn, { backgroundColor: T.answerGreen }]}
+          style={[styles.submitBtn, { backgroundColor: T.answerGreen }, loading && styles.disabled]}
           onPress={handleSave}
           activeOpacity={0.85}
           disabled={loading}
@@ -273,28 +259,111 @@ export default function ContactSetupScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1 },
-  backBtn: { fontSize: 15, fontWeight: '500' },
-  headerTitle: { fontSize: 18, fontWeight: '500' },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 8 },
-  label: { fontSize: 11, fontWeight: '600', letterSpacing: 1.2, marginTop: 24, marginBottom: 6 },
-  labelSub: { fontSize: 12, marginBottom: 10, lineHeight: 18 },
-  inputWrapper: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 4 },
-  input: { fontSize: 16, paddingVertical: 12 },
-  inputMulti: { fontSize: 15, paddingVertical: 12, minHeight: 70, textAlignVertical: 'top' },
-  charCount: { fontSize: 11, textAlign: 'right', paddingBottom: 8 },
-  uploadBtn: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1.5, padding: 16, gap: 12 },
-  uploadIcon: { fontSize: 28 },
-  uploadInfo: { flex: 1 },
-  uploadTitle: { fontSize: 15, fontWeight: '500' },
-  uploadSub: { fontSize: 12, marginTop: 2 },
-  uploadArrow: { fontSize: 22 },
-  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1 },
-  chipText: { fontSize: 14, fontWeight: '500' },
-  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', paddingHorizontal: 20, paddingBottom: 36, paddingTop: 16, borderTopWidth: 1, gap: 12 },
-  cancelBtn: { flex: 1, borderRadius: 28, paddingVertical: 14, alignItems: 'center', borderWidth: 1.5 },
-  cancelText: { fontSize: 16, fontWeight: '500' },
-  submitBtn: { flex: 2, borderRadius: 28, paddingVertical: 14, alignItems: 'center', elevation: 4 },
-  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+  },
+  backBtn: { fontSize: FONT.md, fontWeight: '500' },
+  headerTitle: { fontSize: FONT.lg, fontWeight: '600' },
+  headerRight: { width: rw(60) },
+  scrollContent: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.xxxl,
+  },
+  label: {
+    fontSize: FONT.xs,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    marginTop: SPACING.xl,
+    marginBottom: SPACING.sm,
+  },
+  labelSub: {
+    fontSize: FONT.xs,
+    marginBottom: SPACING.sm,
+    lineHeight: rs(18),
+  },
+  inputWrapper: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: rs(4),
+  },
+  input: {
+    fontSize: FONT.md,
+    paddingVertical: SPACING.md,
+    minHeight: TOUCH.md,
+  },
+  inputMulti: {
+    fontSize: FONT.md,
+    paddingVertical: SPACING.md,
+    minHeight: rw(70),
+  },
+  charCount: {
+    fontSize: FONT.xs,
+    textAlign: 'right',
+    paddingBottom: SPACING.sm,
+  },
+  uploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    padding: SPACING.lg,
+    gap: SPACING.md,
+    minHeight: TOUCH.lg,
+  },
+  uploadIcon: { fontSize: rw(28) },
+  uploadInfo: { flex: 1, minWidth: 0 },
+  uploadTitle: { fontSize: FONT.md, fontWeight: '500' },
+  uploadSub: { fontSize: FONT.xs, marginTop: rs(2) },
+  uploadArrow: { fontSize: FONT.xxl, flexShrink: 0 },
+  chipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
+  chip: {
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    minHeight: TOUCH.sm,
+    justifyContent: 'center',
+  },
+  chipText: { fontSize: FONT.sm, fontWeight: '500' },
+  bottomSpacer: { height: rw(100) },
+  bottomBar: {
+    flexDirection: 'row',
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.xl,
+    paddingTop: SPACING.lg,
+    borderTopWidth: 1,
+    gap: SPACING.md,
+  },
+  cancelBtn: {
+    flex: 1,
+    borderRadius: RADIUS.pill,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    minHeight: TOUCH.lg,
+  },
+  cancelText: { fontSize: FONT.md, fontWeight: '500' },
+  submitBtn: {
+    flex: 2,
+    borderRadius: RADIUS.pill,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    minHeight: TOUCH.lg,
+  },
+  submitText: { color: '#FFFFFF', fontSize: FONT.md, fontWeight: '600' },
+  disabled: { opacity: 0.65 },
 });

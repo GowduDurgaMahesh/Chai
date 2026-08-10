@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar, Alert,
+  StyleSheet, StatusBar, Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { supabase } from '../services/supabase';
 import { useTheme, getAvatarColor } from '../constants/theme';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type ContactDetailsNav = NativeStackNavigationProp<RootStackParamList, 'ContactDetails'>;
 type ContactDetailsRoute = RouteProp<RootStackParamList, 'ContactDetails'>;
@@ -105,34 +107,44 @@ export default function ContactDetailsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-        <View style={styles.loading}>
-          <Text style={[{ color: T.textSecondary, fontSize: 15 }]}>Loading...</Text>
+      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <View style={styles.loadingState}>
+          <Text style={[styles.loadingText, { color: T.textSecondary }]}>Loading...</Text>
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: T.bg }]}
+      edges={['top', 'left', 'right']}
+    >
       <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          hitSlop={HIT_SLOP}
+        >
           <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Contact</Text>
         <TouchableOpacity
           onPress={() => navigation.navigate('EditContact', { contactId })}
           style={styles.editBtn}
+          hitSlop={HIT_SLOP}
         >
           <Text style={[styles.editText, { color: T.blue }]}>Edit</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Profile */}
         <View style={[styles.profileSection, { backgroundColor: T.navBg }]}>
           <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
@@ -140,28 +152,33 @@ export default function ContactDetailsScreen() {
               {contact?.name?.charAt(0)?.toUpperCase() || '?'}
             </Text>
           </View>
-          <Text style={[styles.contactName, { color: T.textPrimary }]}>
+          <Text
+            style={[styles.contactName, { color: T.textPrimary }]}
+            numberOfLines={1}
+          >
             {contact?.name || 'Unknown'}
           </Text>
-          {contact?.phone && (
-            <Text style={[styles.phoneNumber, { color: T.textSecondary }]}>{contact.phone}</Text>
-          )}
+          {contact?.phone ? (
+            <Text style={[styles.phoneNumber, { color: T.textSecondary }]}>
+              {contact.phone}
+            </Text>
+          ) : null}
           <View style={styles.badgeRow}>
-            {contact?.relation && (
+            {contact?.relation ? (
               <View style={[styles.badge, { backgroundColor: T.blue + '18' }]}>
                 <Text style={[styles.badgeText, { color: T.blue }]}>{contact.relation}</Text>
               </View>
-            )}
-            {contact?.mood && (
+            ) : null}
+            {contact?.mood ? (
               <View style={[styles.badge, { backgroundColor: T.answerGreen + '18' }]}>
                 <Text style={[styles.badgeText, { color: T.answerGreen }]}>{contact.mood}</Text>
               </View>
-            )}
-            {contact?.voice_id && (
+            ) : null}
+            {contact?.voice_id ? (
               <View style={[styles.badge, { backgroundColor: '#9C27B018' }]}>
                 <Text style={[styles.badgeText, { color: '#9C27B0' }]}>🎤 Voice Cloned</Text>
               </View>
-            )}
+            ) : null}
           </View>
         </View>
 
@@ -174,7 +191,11 @@ export default function ContactDetailsScreen() {
             <Text style={[styles.actionLabel, { color: T.textSecondary }]}>Call</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.actionItem} onPress={() => setIsFavorite(!isFavorite)} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.actionItem}
+            onPress={() => setIsFavorite(!isFavorite)}
+            activeOpacity={0.8}
+          >
             <View style={[styles.actionCircle, {
               backgroundColor: isFavorite ? '#FF6D00' : T.surface,
               borderWidth: isFavorite ? 0 : 1,
@@ -202,7 +223,9 @@ export default function ContactDetailsScreen() {
 
           <TouchableOpacity style={styles.actionItem} onPress={handleDelete} activeOpacity={0.8}>
             <View style={[styles.actionCircle, {
-              backgroundColor: T.endRed + '15', borderWidth: 1, borderColor: T.endRed + '30',
+              backgroundColor: T.endRed + '15',
+              borderWidth: 1,
+              borderColor: T.endRed + '30',
             }]}>
               <Text style={styles.actionIcon}>🗑️</Text>
             </View>
@@ -219,14 +242,14 @@ export default function ContactDetailsScreen() {
             <Text style={[styles.infoValue, { color: T.textPrimary }]}>Default</Text>
           </View>
 
-          {contact?.situation && (
+          {contact?.situation ? (
             <View style={[styles.infoRow, { borderBottomColor: T.divider }]}>
               <Text style={[styles.infoLabel, { color: T.textSecondary }]}>Situation</Text>
               <Text style={[styles.infoValue, { color: T.textPrimary }]} numberOfLines={2}>
                 {contact.situation}
               </Text>
             </View>
-          )}
+          ) : null}
 
           <View style={[styles.infoRow, { borderBottomColor: T.divider }]}>
             <Text style={[styles.infoLabel, { color: T.textSecondary }]}>Total calls</Text>
@@ -235,14 +258,14 @@ export default function ContactDetailsScreen() {
             </Text>
           </View>
 
-          {contact?.last_called_at && (
+          {contact?.last_called_at ? (
             <View style={styles.infoRow}>
               <Text style={[styles.infoLabel, { color: T.textSecondary }]}>Last called</Text>
               <Text style={[styles.infoValue, { color: T.textPrimary }]}>
                 {formatDate(contact.last_called_at)}
               </Text>
             </View>
-          )}
+          ) : null}
         </View>
 
         {/* Call History */}
@@ -251,7 +274,7 @@ export default function ContactDetailsScreen() {
 
           {callHistory.length === 0 ? (
             <View style={styles.emptyHistory}>
-              <Text style={{ color: T.textMuted, fontSize: 14 }}>No calls yet</Text>
+              <Text style={[styles.emptyText, { color: T.textMuted }]}>No calls yet</Text>
             </View>
           ) : (
             callHistory.map((record, index) => (
@@ -290,11 +313,13 @@ export default function ContactDetailsScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.callBtnIcon}>📞</Text>
-            <Text style={styles.callBtnText}>Call {contact?.name}</Text>
+            <Text style={styles.callBtnText} numberOfLines={1}>
+              Call {contact?.name}
+            </Text>
           </TouchableOpacity>
         </View>
 
-        <View style={{ height: 40 }} />
+        <SafeAreaView edges={['bottom']} style={styles.bottomPad} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -302,42 +327,131 @@ export default function ContactDetailsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1 },
-  backBtn: { width: 40 },
-  backIcon: { fontSize: 22 },
-  headerTitle: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
-  editBtn: { width: 40, alignItems: 'flex-end' },
-  editText: { fontSize: 15, fontWeight: '500' },
-  profileSection: { alignItems: 'center', paddingTop: 32, paddingBottom: 24, paddingHorizontal: 20, gap: 8 },
-  avatar: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', elevation: 6, marginBottom: 4 },
-  avatarText: { color: '#FFF', fontSize: 40, fontWeight: '300' },
-  contactName: { fontSize: 26, fontWeight: '300', letterSpacing: -0.3 },
-  phoneNumber: { fontSize: 15 },
-  badgeRow: { flexDirection: 'row', gap: 8, marginTop: 4, flexWrap: 'wrap', justifyContent: 'center' },
-  badge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 },
-  badgeText: { fontSize: 12, fontWeight: '600' },
-  actionsRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 20, paddingHorizontal: 16, borderTopWidth: 1 },
-  actionItem: { alignItems: 'center', gap: 6 },
-  actionCircle: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', elevation: 2 },
-  actionIcon: { fontSize: 22 },
-  actionLabel: { fontSize: 11, fontWeight: '500' },
-  infoSection: { borderTopWidth: 8, paddingTop: 8 },
-  sectionTitle: { fontSize: 11, fontWeight: '600', letterSpacing: 0.9, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1 },
-  infoLabel: { fontSize: 15 },
-  infoValue: { fontSize: 15, maxWidth: '60%', textAlign: 'right' },
-  historySection: { borderTopWidth: 8, paddingTop: 8 },
-  emptyHistory: { paddingHorizontal: 20, paddingVertical: 24, alignItems: 'center' },
-  historyRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, gap: 14 },
-  historyIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  historyIconText: { fontSize: 18 },
-  historyInfo: { flex: 1 },
-  historyType: { fontSize: 14, fontWeight: '500' },
-  historyDate: { fontSize: 12, marginTop: 2 },
-  historyDuration: { fontSize: 14, fontWeight: '500' },
-  callBtnSection: { paddingHorizontal: 24, paddingTop: 24 },
-  callBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 54, borderRadius: 27, gap: 8, elevation: 4 },
-  callBtnIcon: { fontSize: 18 },
-  callBtnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
+  loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  loadingText: { fontSize: FONT.md },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+  },
+  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
+  backIcon: { fontSize: FONT.xxl },
+  headerTitle: {
+    flex: 1,
+    fontSize: FONT.lg,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -0.2,
+  },
+  editBtn: { width: TOUCH.sm, alignItems: 'flex-end' },
+  editText: { fontSize: FONT.md, fontWeight: '500' },
+  scrollContent: { flexGrow: 1 },
+  profileSection: {
+    alignItems: 'center',
+    paddingTop: SPACING.xxxl,
+    paddingBottom: SPACING.xl,
+    paddingHorizontal: SPACING.xl,
+    gap: SPACING.sm,
+  },
+  avatar: {
+    width: rw(96),
+    height: rw(96),
+    borderRadius: rw(48),
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    marginBottom: SPACING.xs,
+  },
+  avatarText: { color: '#FFF', fontSize: FONT.display, fontWeight: '300' },
+  contactName: { fontSize: FONT.xxxl, fontWeight: '300', letterSpacing: -0.3 },
+  phoneNumber: { fontSize: FONT.md },
+  badgeRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: SPACING.xs,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  badge: { paddingHorizontal: SPACING.md, paddingVertical: rs(4), borderRadius: RADIUS.md },
+  badgeText: { fontSize: FONT.xs, fontWeight: '600' },
+  actionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingVertical: SPACING.xl,
+    paddingHorizontal: SPACING.lg,
+    borderTopWidth: 1,
+  },
+  actionItem: { alignItems: 'center', gap: SPACING.sm, flex: 1 },
+  actionCircle: {
+    width: rw(52),
+    height: rw(52),
+    borderRadius: rw(26),
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 2,
+  },
+  actionIcon: { fontSize: FONT.xl },
+  actionLabel: { fontSize: FONT.xs, fontWeight: '500', textAlign: 'center' },
+  infoSection: { borderTopWidth: SPACING.sm, paddingTop: SPACING.sm },
+  sectionTitle: {
+    fontSize: FONT.xs,
+    fontWeight: '600',
+    letterSpacing: 0.9,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.sm,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    minHeight: TOUCH.md,
+    gap: SPACING.md,
+  },
+  infoLabel: { fontSize: FONT.md, flexShrink: 0 },
+  infoValue: { fontSize: FONT.md, maxWidth: '60%', textAlign: 'right' },
+  historySection: { borderTopWidth: SPACING.sm, paddingTop: SPACING.sm },
+  emptyHistory: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.xl, alignItems: 'center' },
+  emptyText: { fontSize: FONT.sm },
+  historyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    gap: SPACING.md,
+    minHeight: TOUCH.md,
+  },
+  historyIcon: {
+    width: rw(40),
+    height: rw(40),
+    borderRadius: rw(20),
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  historyIconText: { fontSize: FONT.lg },
+  historyInfo: { flex: 1, minWidth: 0 },
+  historyType: { fontSize: FONT.sm, fontWeight: '500' },
+  historyDate: { fontSize: FONT.xs, marginTop: rs(2) },
+  historyDuration: { fontSize: FONT.sm, fontWeight: '500', flexShrink: 0 },
+  callBtnSection: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl },
+  callBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: TOUCH.lg,
+    borderRadius: RADIUS.pill,
+    gap: SPACING.sm,
+    elevation: 4,
+    paddingHorizontal: SPACING.xl,
+  },
+  callBtnIcon: { fontSize: FONT.lg },
+  callBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+  bottomPad: { height: SPACING.xl },
 });

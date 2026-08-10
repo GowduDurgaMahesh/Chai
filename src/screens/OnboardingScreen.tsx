@@ -1,207 +1,264 @@
 import React, { useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  SafeAreaView, StatusBar, Dimensions,
-  FlatList, Animated,
+  Dimensions, Animated, FlatList, Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../constants/theme';
+import { SPACING, FONT, RADIUS, TOUCH, rw, rh, rs } from '../constants/responsive';
 
-const { width } = Dimensions.get('window');
+const { width: SW, height: SH } = Dimensions.get('window');
 
 const SLIDES = [
   {
     id: '1',
-    emoji: '☕',
-    title: 'Welcome to Chai',
-    subtitle: 'Your personal AI calling companion',
-    description: 'Experience realistic phone calls with AI that sounds and feels like real people.',
-    bg: '#1A1F36',
-    accent: '#4285F4',
+    icon: '🎙️',
+    bg: '#EAF5EE',
+    accent: '#16A34A',
+    label: 'VOICE AI',
+    title: 'Real Conversations,\nReal Feelings',
+    body: 'Talk to AI that sounds and feels like the people you know and love.',
   },
   {
     id: '2',
-    emoji: '🎙️',
-    title: 'Real Human Voice',
-    subtitle: 'Upload. Clone. Call.',
-    description: 'Upload a 30-second voice sample of anyone. Chai clones it and calls you in their actual voice.',
-    bg: '#1A2E1A',
-    accent: '#00C853',
+    icon: '🔊',
+    bg: '#EBF1FB',
+    accent: '#3B82F6',
+    label: 'CLONE',
+    title: 'Their Voice.\nTheir Warmth.',
+    body: 'Upload a voice sample and hear them speak to you again.',
   },
   {
     id: '3',
-    emoji: '🧠',
-    title: 'Gets Better Every Call',
-    subtitle: 'AI that actually learns',
-    description: 'Chai remembers your patterns and improves with every call. No conversation is saved — only growth.',
-    bg: '#2E1A1A',
-    accent: '#FF6D00',
+    icon: '🧠',
+    bg: '#FEF3C7',
+    accent: '#D97706',
+    label: 'LEARN',
+    title: 'Learns How\nYou Connect',
+    body: 'Every conversation teaches Chai to feel more real and personal.',
   },
   {
     id: '4',
-    emoji: '🎛️',
-    title: 'You\'re in Control',
-    subtitle: 'Set the mood. Set the scene.',
-    description: 'Choose who calls, why they\'re calling, their mood, and how the conversation flows.',
-    bg: '#1A1A2E',
-    accent: '#9C27B0',
+    icon: '🎛️',
+    bg: '#F3F0FF',
+    accent: '#7C3AED',
+    label: 'CONTROL',
+    title: 'You Set\nthe Scene',
+    body: 'Choose mood, situation, and who calls you.',
   },
 ];
 
 export default function OnboardingScreen() {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const T = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
 
+  const finishOnboarding = async () => {
+    await AsyncStorage.setItem('onboarding_complete', 'true');
+    navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+  };
+
   const handleNext = () => {
     if (currentIndex < SLIDES.length - 1) {
-      flatListRef.current?.scrollToIndex({ index: currentIndex + 1 });
+      flatListRef.current?.scrollToIndex({ index: currentIndex + 1, animated: true });
       setCurrentIndex(currentIndex + 1);
     } else {
-      handleGetStarted();
+      finishOnboarding();
     }
   };
 
-  const handleSkip = async () => {
-    await AsyncStorage.setItem('onboarding_complete', 'true');
-    navigation.reset({ index: 0, routes: [{ name: 'Login' as never }] });
-  };
-
-  const handleGetStarted = async () => {
-    await AsyncStorage.setItem('onboarding_complete', 'true');
-    navigation.reset({ index: 0, routes: [{ name: 'Login' as never }] });
-  };
-
-  const renderSlide = ({ item }: { item: typeof SLIDES[0] }) => (
-    <View style={[styles.slide, { width, backgroundColor: item.bg }]}>
-      {/* Emoji */}
-      <View style={[styles.emojiContainer, { backgroundColor: item.accent + '22', borderColor: item.accent + '44' }]}>
-        <Text style={styles.emoji}>{item.emoji}</Text>
-      </View>
-
-      {/* Text */}
-      <View style={styles.textSection}>
-        <Text style={[styles.subtitle, { color: item.accent }]}>{item.subtitle}</Text>
-        <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.description}>{item.description}</Text>
-      </View>
-    </View>
-  );
-
-  const renderDots = () => (
-    <View style={styles.dotsRow}>
-      {SLIDES.map((_, index) => {
-        const inputRange = [
-          (index - 1) * width,
-          index * width,
-          (index + 1) * width,
-        ];
-        const dotWidth = scrollX.interpolate({
-          inputRange,
-          outputRange: [8, 24, 8],
-          extrapolate: 'clamp',
-        });
-        const opacity = scrollX.interpolate({
-          inputRange,
-          outputRange: [0.3, 1, 0.3],
-          extrapolate: 'clamp',
-        });
-        return (
-          <Animated.View
-            key={index}
-            style={[
-              styles.dot,
-              {
-                width: dotWidth,
-                opacity,
-                backgroundColor: SLIDES[currentIndex].accent,
-              },
-            ]}
-          />
-        );
-      })}
-    </View>
-  );
-
-  const isLast = currentIndex === SLIDES.length - 1;
-  const currentSlide = SLIDES[currentIndex];
+  const slide = SLIDES[currentIndex];
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: currentSlide.bg }]}>
-      <StatusBar barStyle="light-content" backgroundColor={currentSlide.bg} />
-
-      {/* Skip button */}
-      {!isLast && (
-        <TouchableOpacity style={styles.skipBtn} onPress={handleSkip}>
-          <Text style={[styles.skipText, { color: currentSlide.accent }]}>Skip</Text>
-        </TouchableOpacity>
-      )}
+    <SafeAreaView style={[styles.container, { backgroundColor: SLIDES[currentIndex].bg }]} edges={['top', 'bottom']}>
+      {/* Skip */}
+      <TouchableOpacity
+        style={styles.skipBtn}
+        onPress={finishOnboarding}
+        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+      >
+        <Text style={[styles.skipText, { color: slide.accent }]}>Skip</Text>
+      </TouchableOpacity>
 
       {/* Slides */}
       <Animated.FlatList
         ref={flatListRef}
         data={SLIDES}
-        renderItem={renderSlide}
-        keyExtractor={item => item.id}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
+        keyExtractor={item => item.id}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { x: scrollX } } }],
           { useNativeDriver: false }
         )}
-        onMomentumScrollEnd={(e) => {
-          const index = Math.round(e.nativeEvent.contentOffset.x / width);
+        onMomentumScrollEnd={e => {
+          const index = Math.round(e.nativeEvent.contentOffset.x / SW);
           setCurrentIndex(index);
         }}
         scrollEventThrottle={16}
+        renderItem={({ item }) => (
+          <View style={[styles.slide, { width: SW, backgroundColor: item.bg }]}>
+            {/* Top area */}
+            <View style={[styles.topArea, { backgroundColor: item.bg }]}>
+              <View style={[styles.iconCircle, { backgroundColor: 'rgba(255,255,255,0.85)' }]}>
+                <Text style={styles.iconEmoji}>{item.icon}</Text>
+              </View>
+            </View>
+
+            {/* Bottom sheet */}
+            <View style={[styles.sheet, { backgroundColor: T.bg }]}>
+              <Text style={[styles.labelText, { color: item.accent }]}>{item.label}</Text>
+              <Text style={[styles.titleText, { color: T.textPrimary }]}>{item.title}</Text>
+              <Text style={[styles.bodyText, { color: T.textSecondary }]}>{item.body}</Text>
+            </View>
+          </View>
+        )}
       />
 
-      {/* Bottom section */}
-      <View style={styles.bottomSection}>
-        {renderDots()}
+      {/* Bottom controls */}
+      <View style={[styles.bottomControls, { backgroundColor: T.bg }]}>
+        {/* Dots */}
+        <View style={styles.dotsRow}>
+          {SLIDES.map((_, i) => {
+            const dotWidth = scrollX.interpolate({
+              inputRange: [(i - 1) * SW, i * SW, (i + 1) * SW],
+              outputRange: [rs(6), rs(20), rs(6)],
+              extrapolate: 'clamp',
+            });
+            const opacity = scrollX.interpolate({
+              inputRange: [(i - 1) * SW, i * SW, (i + 1) * SW],
+              outputRange: [0.3, 1, 0.3],
+              extrapolate: 'clamp',
+            });
+            return (
+              <Animated.View
+                key={i}
+                style={[styles.dot, {
+                  width: dotWidth,
+                  opacity,
+                  backgroundColor: slide.accent,
+                }]}
+              />
+            );
+          })}
+        </View>
 
+        {/* CTA */}
         <TouchableOpacity
-          style={[styles.nextBtn, { backgroundColor: currentSlide.accent }]}
+          style={[styles.ctaBtn, { backgroundColor: slide.accent }]}
           onPress={handleNext}
           activeOpacity={0.85}
         >
-          <Text style={styles.nextBtnText}>
-            {isLast ? 'Get Started 🚀' : 'Next →'}
+          <Text style={styles.ctaBtnText}>
+            {currentIndex === SLIDES.length - 1 ? 'Get Started 🚀' : 'Continue →'}
           </Text>
         </TouchableOpacity>
-
-        {isLast && (
-          <TouchableOpacity style={styles.loginBtn} onPress={handleSkip}>
-            <Text style={[styles.loginBtnText, { color: currentSlide.accent }]}>
-              Already have an account? Sign In
-            </Text>
-          </TouchableOpacity>
-        )}
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  skipBtn: { position: 'absolute', top: 56, right: 24, zIndex: 10 },
-  skipText: { fontSize: 15, fontWeight: '500' },
-  slide: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 32 },
-  emojiContainer: { width: 140, height: 140, borderRadius: 70, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
-  emoji: { fontSize: 72 },
-  textSection: { alignItems: 'center', gap: 12 },
-  subtitle: { fontSize: 13, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase' },
-  title: { color: '#FFFFFF', fontSize: 32, fontWeight: '300', textAlign: 'center', letterSpacing: -0.5 },
-  description: { color: 'rgba(255,255,255,0.6)', fontSize: 16, textAlign: 'center', lineHeight: 24 },
-  bottomSection: { paddingHorizontal: 24, paddingBottom: 48, gap: 24, alignItems: 'center' },
-  dotsRow: { flexDirection: 'row', gap: 6, alignItems: 'center' },
-  dot: { height: 8, borderRadius: 4 },
-  nextBtn: { width: '100%', borderRadius: 28, paddingVertical: 16, alignItems: 'center', elevation: 4 },
-  nextBtnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
-  loginBtn: { paddingVertical: 8 },
-  loginBtnText: { fontSize: 14, fontWeight: '500' },
+  container: {
+    flex: 1,
+  },
+  skipBtn: {
+    position: 'absolute',
+    top: rs(56),
+    right: SPACING.xl,
+    zIndex: 10,
+    padding: SPACING.sm,
+  },
+  skipText: {
+    fontSize: FONT.md,
+    fontWeight: '500',
+  },
+  slide: {
+    flex: 1,
+  },
+  topArea: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: SH * 0.38,
+  },
+  iconCircle: {
+    width: rw(130),
+    height: rw(130),
+    borderRadius: rw(65),
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+  },
+  iconEmoji: {
+    fontSize: rw(56),
+  },
+  sheet: {
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.xxl,
+    paddingBottom: SPACING.sm,
+    minHeight: SH * 0.28,
+  },
+  labelText: {
+    fontSize: FONT.xs,
+    fontWeight: '700',
+    letterSpacing: 1.4,
+    marginBottom: SPACING.sm,
+    textTransform: 'uppercase',
+  },
+  titleText: {
+    fontSize: FONT.xxxl,
+    fontWeight: '300',
+    lineHeight: rh(38),
+    marginBottom: SPACING.md,
+    letterSpacing: -0.4,
+  },
+  bodyText: {
+    fontSize: FONT.md,
+    lineHeight: rh(24),
+  },
+  bottomControls: {
+    paddingHorizontal: SPACING.xxl,
+    paddingBottom: Platform.OS === 'android' ? SPACING.xl : SPACING.lg,
+    paddingTop: SPACING.lg,
+    gap: SPACING.lg,
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: rs(6),
+  },
+  dot: {
+    height: rs(5),
+    borderRadius: rs(3),
+  },
+  ctaBtn: {
+    height: TOUCH.lg,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+  },
+  ctaBtnText: {
+    color: '#FFFFFF',
+    fontSize: FONT.md,
+    fontWeight: '600',
+    letterSpacing: 0.1,
+  },
 });

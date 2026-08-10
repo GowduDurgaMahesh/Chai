@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar, ActivityIndicator,
+  StyleSheet, StatusBar, ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { MOODS, SITUATIONS, CALL_TYPES, CallTypeKey, Situation } from '../constants/callConfig';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { supabase } from '../services/supabase';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type SetupNav = NativeStackNavigationProp<RootStackParamList, 'Setup'>;
 
@@ -32,21 +34,16 @@ export default function SetupScreen() {
   const [selectedCallType, setSelectedCallType] = useState<CallTypeKey>('listen');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadContacts();
-  }, []);
+  useEffect(() => { loadContacts(); }, []);
 
   const loadContacts = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-
       const { data, error } = await supabase
-        .from('contacts')
-        .select('*')
+        .from('contacts').select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
-
       if (error) throw error;
       if (data && data.length > 0) {
         setContacts(data);
@@ -65,13 +62,11 @@ export default function SetupScreen() {
       navigation.navigate('ContactSetup');
       return;
     }
-
     const situation: Situation = {
       id: 'custom',
       label: selectedContact.situation || selectedSituation.label,
       emoji: '📞',
     };
-
     navigation.navigate('Dialing', {
       personaKey: 'friend',
       situation,
@@ -85,36 +80,51 @@ export default function SetupScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-        <ActivityIndicator size="large" color={T.blue} style={{ flex: 1 }} />
+      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <ActivityIndicator size="large" color={T.blue} style={styles.loader} />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-      <StatusBar barStyle={T.bg === '#FFFFFF' ? 'dark-content' : 'light-content'} backgroundColor={T.bg} />
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: T.bg }]}
+      edges={['top', 'left', 'right']}
+    >
+      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={[styles.backBtn, { color: T.blue }]}>✕</Text>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={HIT_SLOP}
+          style={styles.headerBtn}
+        >
+          <Text style={[styles.closeBtn, { color: T.blue }]}>✕</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>New Call</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('ContactSetup')}>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('ContactSetup')}
+          hitSlop={HIT_SLOP}
+          style={styles.headerBtn}
+        >
           <Text style={[styles.addBtn, { color: T.blue }]}>+ Add</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-
-        {/* Contacts */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* WHO'S CALLING */}
         <Text style={[styles.sectionTitle, { color: T.textSecondary }]}>WHO'S CALLING</Text>
 
         {contacts.length === 0 ? (
           <TouchableOpacity
             style={[styles.emptyCard, { backgroundColor: T.surface, borderColor: T.blue }]}
             onPress={() => navigation.navigate('ContactSetup')}
+            activeOpacity={0.8}
           >
             <Text style={styles.emptyEmoji}>➕</Text>
             <Text style={[styles.emptyTitle, { color: T.blue }]}>Add Your First Contact</Text>
@@ -123,8 +133,13 @@ export default function SetupScreen() {
             </Text>
           </TouchableOpacity>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.hScroll}>
-            {contacts.map((contact) => {
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.hScrollContent}
+            decelerationRate="fast"
+          >
+            {contacts.map(contact => {
               const isSelected = selectedContact?.id === contact.id;
               const color = getAvatarColor(contact.name);
               return (
@@ -133,7 +148,11 @@ export default function SetupScreen() {
                   style={[
                     styles.contactCard,
                     { backgroundColor: T.surface },
-                    isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue, borderWidth: 2 },
+                    isSelected && {
+                      backgroundColor: T.controlBgActive,
+                      borderColor: T.blue,
+                      borderWidth: 2,
+                    },
                   ]}
                   onPress={() => {
                     setSelectedContact(contact);
@@ -142,12 +161,17 @@ export default function SetupScreen() {
                   activeOpacity={0.8}
                 >
                   <View style={[styles.contactAvatar, { backgroundColor: color }]}>
-                    <Text style={styles.contactAvatarText}>{contact.name.charAt(0).toUpperCase()}</Text>
+                    <Text style={styles.contactAvatarText}>
+                      {contact.name.charAt(0).toUpperCase()}
+                    </Text>
                   </View>
-                  <Text style={[styles.contactName, { color: isSelected ? T.blue : T.textPrimary }]}>
+                  <Text
+                    style={[styles.contactName, { color: isSelected ? T.blue : T.textPrimary }]}
+                    numberOfLines={1}
+                  >
                     {contact.name}
                   </Text>
-                  <Text style={[styles.contactRelation, { color: T.textSecondary }]}>
+                  <Text style={[styles.contactRelation, { color: T.textSecondary }]} numberOfLines={1}>
                     {contact.relation}
                   </Text>
                   {contact.voice_id && (
@@ -158,11 +182,10 @@ export default function SetupScreen() {
                 </TouchableOpacity>
               );
             })}
-
-            {/* Add new contact card */}
             <TouchableOpacity
               style={[styles.addCard, { backgroundColor: T.surface, borderColor: T.divider }]}
               onPress={() => navigation.navigate('ContactSetup')}
+              activeOpacity={0.8}
             >
               <Text style={[styles.addCardIcon, { color: T.blue }]}>➕</Text>
               <Text style={[styles.addCardText, { color: T.blue }]}>New</Text>
@@ -170,10 +193,10 @@ export default function SetupScreen() {
           </ScrollView>
         )}
 
-        {/* Situation */}
+        {/* SITUATION */}
         <Text style={[styles.sectionTitle, { color: T.textSecondary }]}>SITUATION</Text>
         <View style={styles.situationGrid}>
-          {SITUATIONS.map((situation) => {
+          {SITUATIONS.map(situation => {
             const isSelected = selectedSituation.id === situation.id;
             return (
               <TouchableOpacity
@@ -181,13 +204,20 @@ export default function SetupScreen() {
                 style={[
                   styles.situationChip,
                   { backgroundColor: T.surface },
-                  isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue, borderWidth: 1.5 },
+                  isSelected && {
+                    backgroundColor: T.controlBgActive,
+                    borderColor: T.blue,
+                    borderWidth: 1.5,
+                  },
                 ]}
                 onPress={() => setSelectedSituation(situation)}
                 activeOpacity={0.8}
               >
                 <Text style={styles.situationEmoji}>{situation.emoji}</Text>
-                <Text style={[styles.situationText, { color: isSelected ? T.blue : T.textPrimary }]}>
+                <Text
+                  style={[styles.situationText, { color: isSelected ? T.blue : T.textPrimary }]}
+                  numberOfLines={1}
+                >
                   {situation.label}
                 </Text>
               </TouchableOpacity>
@@ -195,10 +225,10 @@ export default function SetupScreen() {
           })}
         </View>
 
-        {/* Mood */}
+        {/* MOOD */}
         <Text style={[styles.sectionTitle, { color: T.textSecondary }]}>MOOD</Text>
-        <View style={styles.moodRow}>
-          {Object.values(MOODS).map((mood) => {
+        <View style={styles.chipWrap}>
+          {Object.values(MOODS).map(mood => {
             const isSelected = selectedMood === mood.key;
             return (
               <TouchableOpacity
@@ -206,7 +236,11 @@ export default function SetupScreen() {
                 style={[
                   styles.moodChip,
                   { backgroundColor: T.surface },
-                  isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue, borderWidth: 1.5 },
+                  isSelected && {
+                    backgroundColor: T.controlBgActive,
+                    borderColor: T.blue,
+                    borderWidth: 1.5,
+                  },
                 ]}
                 onPress={() => setSelectedMood(mood.key as keyof typeof MOODS)}
                 activeOpacity={0.8}
@@ -220,41 +254,63 @@ export default function SetupScreen() {
           })}
         </View>
 
-        {/* Call Type */}
+        {/* CALL TYPE */}
         <Text style={[styles.sectionTitle, { color: T.textSecondary }]}>CALL TYPE</Text>
         <View style={styles.callTypeRow}>
-          {(Object.entries(CALL_TYPES) as [CallTypeKey, typeof CALL_TYPES[CallTypeKey]][]).map(([key, ct]) => {
-            const isSelected = selectedCallType === key;
-            return (
-              <TouchableOpacity
-                key={key}
-                style={[
-                  styles.callTypeCard,
-                  { backgroundColor: T.surface },
-                  isSelected && { backgroundColor: T.controlBgActive, borderColor: T.blue, borderWidth: 1.5 },
-                ]}
-                onPress={() => setSelectedCallType(key)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.callTypeEmoji}>{ct.emoji}</Text>
-                <Text style={[styles.callTypeLabel, { color: isSelected ? T.blue : T.textPrimary }]}>
-                  {ct.label}
-                </Text>
-                <Text style={[styles.callTypeDesc, { color: T.textSecondary }]}>{ct.description}</Text>
-              </TouchableOpacity>
-            );
-          })}
+          {(Object.entries(CALL_TYPES) as [CallTypeKey, typeof CALL_TYPES[CallTypeKey]][]).map(
+            ([key, ct]) => {
+              const isSelected = selectedCallType === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[
+                    styles.callTypeCard,
+                    { backgroundColor: T.surface },
+                    isSelected && {
+                      backgroundColor: T.controlBgActive,
+                      borderColor: T.blue,
+                      borderWidth: 1.5,
+                    },
+                  ]}
+                  onPress={() => setSelectedCallType(key)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.callTypeEmoji}>{ct.emoji}</Text>
+                  <Text
+                    style={[styles.callTypeLabel, { color: isSelected ? T.blue : T.textPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {ct.label}
+                  </Text>
+                  <Text
+                    style={[styles.callTypeDesc, { color: T.textSecondary }]}
+                    numberOfLines={2}
+                  >
+                    {ct.description}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }
+          )}
         </View>
 
-        <View style={{ height: 120 }} />
+        <View style={styles.bottomSpacer} />
       </ScrollView>
 
-      {/* Call button */}
-      <View style={[styles.callButtonWrapper, { backgroundColor: T.bg, borderTopColor: T.divider }]}>
+      {/* Call Button */}
+      <SafeAreaView
+        edges={['bottom']}
+        style={[styles.callButtonWrapper, { backgroundColor: T.bg, borderTopColor: T.divider }]}
+      >
         <View style={styles.callButtonRow}>
           {selectedContact && (
-            <View style={[styles.callerPreview, { backgroundColor: getAvatarColor(selectedContact.name) }]}>
-              <Text style={styles.callerPreviewText}>{selectedContact.name.charAt(0)}</Text>
+            <View style={[
+              styles.callerPreview,
+              { backgroundColor: getAvatarColor(selectedContact.name) },
+            ]}>
+              <Text style={styles.callerPreviewText}>
+                {selectedContact.name.charAt(0)}
+              </Text>
             </View>
           )}
           <TouchableOpacity
@@ -263,57 +319,173 @@ export default function SetupScreen() {
             activeOpacity={0.85}
           >
             <Text style={styles.callButtonIcon}>📞</Text>
-            <Text style={styles.callButtonText}>
+            <Text style={styles.callButtonText} numberOfLines={1}>
               {selectedContact ? `Call ${selectedContact.name}` : 'Add Contact First'}
             </Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </SafeAreaView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1 },
-  backBtn: { fontSize: 20, fontWeight: '400' },
-  headerTitle: { fontSize: 18, fontWeight: '500' },
-  addBtn: { fontSize: 15, fontWeight: '600' },
-  scrollContent: { paddingBottom: 20 },
-  sectionTitle: { fontSize: 11, fontWeight: '600', letterSpacing: 1.2, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 10 },
-  hScroll: { paddingHorizontal: 16, paddingBottom: 8 },
-  emptyCard: { marginHorizontal: 20, padding: 24, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', gap: 8 },
-  emptyEmoji: { fontSize: 36 },
-  emptyTitle: { fontSize: 16, fontWeight: '600' },
-  emptySub: { fontSize: 13, textAlign: 'center' },
-  contactCard: { alignItems: 'center', marginHorizontal: 6, padding: 12, borderRadius: 16, width: 96, gap: 6 },
-  contactAvatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  contactAvatarText: { color: '#FFF', fontSize: 24, fontWeight: '400' },
-  contactName: { fontSize: 13, fontWeight: '500', textAlign: 'center' },
-  contactRelation: { fontSize: 11, textAlign: 'center' },
-  voiceBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
-  voiceBadgeText: { color: '#FFF', fontSize: 10 },
-  addCard: { alignItems: 'center', justifyContent: 'center', marginHorizontal: 6, padding: 12, borderRadius: 16, width: 80, borderWidth: 1.5, borderStyle: 'dashed', gap: 6 },
-  addCardIcon: { fontSize: 24 },
-  addCardText: { fontSize: 12, fontWeight: '500' },
-  situationGrid: { paddingHorizontal: 16, gap: 8 },
-  situationChip: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12, gap: 10, marginBottom: 4 },
-  situationEmoji: { fontSize: 18 },
-  situationText: { fontSize: 14, flex: 1 },
-  moodRow: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 8 },
-  moodChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20 },
-  moodEmoji: { fontSize: 16 },
-  moodLabel: { fontSize: 13, fontWeight: '500' },
-  callTypeRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 12 },
-  callTypeCard: { flex: 1, padding: 16, borderRadius: 16, alignItems: 'center', gap: 6 },
-  callTypeEmoji: { fontSize: 28 },
-  callTypeLabel: { fontSize: 14, fontWeight: '600' },
-  callTypeDesc: { fontSize: 11, textAlign: 'center' },
-  callButtonWrapper: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 20, paddingBottom: 32, paddingTop: 12, borderTopWidth: 1 },
-  callButtonRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  callerPreview: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  callerPreviewText: { color: '#FFF', fontSize: 18, fontWeight: '400' },
-  callButton: { flex: 1, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, gap: 8, elevation: 4 },
-  callButtonIcon: { fontSize: 18 },
-  callButtonText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
+  loader: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+  },
+  headerBtn: { minWidth: TOUCH.sm, alignItems: 'center' },
+  closeBtn: { fontSize: FONT.xl, fontWeight: '400' },
+  headerTitle: { fontSize: FONT.lg, fontWeight: '500' },
+  addBtn: { fontSize: FONT.md, fontWeight: '600' },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: SPACING.lg,
+  },
+  sectionTitle: {
+    fontSize: FONT.xs,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.xl,
+    paddingBottom: SPACING.sm,
+  },
+  emptyCard: {
+    marginHorizontal: SPACING.xl,
+    padding: SPACING.xxl,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  emptyEmoji: { fontSize: rw(36) },
+  emptyTitle: { fontSize: FONT.md, fontWeight: '600' },
+  emptySub: { fontSize: FONT.sm, textAlign: 'center' },
+  hScrollContent: {
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.sm,
+    gap: SPACING.sm,
+  },
+  contactCard: {
+    alignItems: 'center',
+    padding: SPACING.md,
+    borderRadius: RADIUS.lg,
+    width: rw(96),
+    gap: rs(6),
+  },
+  contactAvatar: {
+    width: rw(56),
+    height: rw(56),
+    borderRadius: rw(28),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactAvatarText: { color: '#FFF', fontSize: FONT.xl, fontWeight: '400' },
+  contactName: { fontSize: FONT.sm, fontWeight: '500', textAlign: 'center', width: '100%' },
+  contactRelation: { fontSize: FONT.xs, textAlign: 'center' },
+  voiceBadge: { paddingHorizontal: SPACING.sm, paddingVertical: rs(2), borderRadius: RADIUS.sm },
+  voiceBadgeText: { color: '#FFF', fontSize: FONT.xs },
+  addCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.md,
+    borderRadius: RADIUS.lg,
+    width: rw(80),
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    gap: rs(6),
+    minHeight: rw(100),
+  },
+  addCardIcon: { fontSize: FONT.xxl },
+  addCardText: { fontSize: FONT.xs, fontWeight: '500' },
+  situationGrid: {
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  situationChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: RADIUS.md,
+    gap: SPACING.sm,
+    minHeight: TOUCH.md,
+  },
+  situationEmoji: { fontSize: FONT.lg, flexShrink: 0 },
+  situationText: { fontSize: FONT.sm, flex: 1 },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  moodChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: rs(6),
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.pill,
+    minHeight: TOUCH.sm,
+  },
+  moodEmoji: { fontSize: FONT.md },
+  moodLabel: { fontSize: FONT.sm, fontWeight: '500' },
+  callTypeRow: {
+    flexDirection: 'row',
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.md,
+  },
+  callTypeCard: {
+    flex: 1,
+    padding: SPACING.lg,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    gap: rs(6),
+    minHeight: rw(120),
+    justifyContent: 'center',
+  },
+  callTypeEmoji: { fontSize: rw(28) },
+  callTypeLabel: { fontSize: FONT.sm, fontWeight: '600', textAlign: 'center' },
+  callTypeDesc: { fontSize: FONT.xs, textAlign: 'center', lineHeight: rs(16) },
+  bottomSpacer: { height: rw(100) },
+  callButtonWrapper: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.md,
+    borderTopWidth: 1,
+  },
+  callButtonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+  callerPreview: {
+    width: rw(44),
+    height: rw(44),
+    borderRadius: rw(22),
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  callerPreviewText: { color: '#FFF', fontSize: FONT.lg, fontWeight: '400' },
+  callButton: {
+    flex: 1,
+    borderRadius: RADIUS.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.md,
+    gap: SPACING.sm,
+    elevation: 4,
+    minHeight: TOUCH.lg,
+  },
+  callButtonIcon: { fontSize: FONT.lg },
+  callButtonText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600', flexShrink: 1 },
 });

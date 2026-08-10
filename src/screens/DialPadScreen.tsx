@@ -1,66 +1,88 @@
 import React, { useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  SafeAreaView, StatusBar,
+  StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
-const KEYS = ['1','2','3','4','5','6','7','8','9','*','0','#'];
+const KEYS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['*', '0', '#'],
+];
 
 export default function DialPadScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const [num, setNum] = useState('');
 
-  const handleKey = (k: string) => setNum(n => n + k);
+  const handleKey = (k: string) => setNum(n => (n + k).slice(0, 15));
   const handleDelete = () => setNum(n => n.slice(0, -1));
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: T.bg }]}
+      edges={['top', 'bottom']}
+    >
       <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          hitSlop={HIT_SLOP}
+        >
           <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Keypad</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerRight} />
       </View>
 
       {/* Number Display */}
       <View style={styles.numDisplay}>
-        <Text style={[styles.numText, { color: T.textPrimary }]}>
+        <Text
+          style={[styles.numText, { color: T.textPrimary }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
           {num || ' '}
         </Text>
       </View>
 
       {/* Dial Pad Grid */}
-      <View style={[styles.grid, { backgroundColor: T.divider }]}>
-        {KEYS.map(k => (
-          <TouchableOpacity
-            key={k}
-            style={[styles.key, { backgroundColor: T.navBg }]}
-            onPress={() => handleKey(k)}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.keyText, { color: T.textPrimary }]}>{k}</Text>
-          </TouchableOpacity>
+      <View style={styles.gridWrapper}>
+        {KEYS.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.row}>
+            {row.map(k => (
+              <TouchableOpacity
+                key={k}
+                style={[styles.key, { backgroundColor: T.navBg }]}
+                onPress={() => handleKey(k)}
+                activeOpacity={0.6}
+              >
+                <Text style={[styles.keyText, { color: T.textPrimary }]}>{k}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         ))}
       </View>
 
-      {/* Bottom Row */}
-      <View style={styles.bottomRow}>
+      {/* Action Row */}
+      <View style={styles.actionRow}>
         {/* Empty left slot */}
-        <View style={{ width: 56 }} />
+        <View style={styles.actionSlot} />
 
         {/* Call Button */}
         <TouchableOpacity
           style={[
             styles.callBtn,
             { backgroundColor: T.answerGreen, shadowColor: T.answerGreen },
-            !num && { opacity: 0.4 },
+            !num && styles.disabled,
           ]}
           onPress={() => {
             if (!num) return;
@@ -73,13 +95,18 @@ export default function DialPadScreen() {
         </TouchableOpacity>
 
         {/* Backspace */}
-        <TouchableOpacity
-          style={[styles.deleteBtn, { backgroundColor: T.surface }]}
-          onPress={handleDelete}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.deleteBtnIcon, { color: T.textSecondary }]}>⌫</Text>
-        </TouchableOpacity>
+        <View style={styles.actionSlot}>
+          {num.length > 0 && (
+            <TouchableOpacity
+              style={[styles.deleteBtn, { backgroundColor: T.surface }]}
+              onPress={handleDelete}
+              activeOpacity={0.7}
+              hitSlop={HIT_SLOP}
+            >
+              <Text style={[styles.deleteBtnIcon, { color: T.textSecondary }]}>⌫</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -90,53 +117,68 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
   },
-  backBtn: { width: 40 },
-  backIcon: { fontSize: 22 },
-  headerTitle: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
+  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
+  backIcon: { fontSize: FONT.xxl },
+  headerTitle: {
+    flex: 1,
+    fontSize: FONT.lg,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -0.2,
+  },
+  headerRight: { width: TOUCH.sm },
   numDisplay: {
-    paddingHorizontal: 32,
-    paddingVertical: 24,
+    paddingHorizontal: SPACING.xxxl,
+    paddingVertical: SPACING.xl,
     alignItems: 'center',
+    minHeight: rw(72),
+    justifyContent: 'center',
   },
   numText: {
-    fontSize: 34,
+    fontSize: FONT.display,
     fontWeight: '300',
-    letterSpacing: 5,
-    minHeight: 48,
-    fontVariant: ['tabular-nums'],
+    letterSpacing: rs(4),
   },
-  grid: {
+  gridWrapper: {
+    paddingHorizontal: SPACING.xl,
+    gap: rs(2),
+    flex: 1,
+    justifyContent: 'center',
+  },
+  row: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginHorizontal: 20,
-    borderRadius: 16,
-    overflow: 'hidden',
-    gap: 1,
-    maxHeight: 300,
+    gap: rs(2),
   },
   key: {
-    width: '33.333%',
-    paddingVertical: 18,
+    flex: 1,
+    aspectRatio: 1.6,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: RADIUS.sm,
   },
-  keyText: { fontSize: 26, fontWeight: '300' },
-  bottomRow: {
+  keyText: { fontSize: FONT.xxl, fontWeight: '300' },
+  actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.xxxl,
+    paddingVertical: SPACING.xl,
+    paddingBottom: SPACING.xxl,
+  },
+  actionSlot: {
+    width: rw(56),
+    height: rw(56),
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 48,
-    paddingVertical: 24,
-    paddingHorizontal: 32,
   },
   callBtn: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: rw(68),
+    height: rw(68),
+    borderRadius: rw(34),
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
@@ -144,13 +186,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 12,
   },
-  callBtnIcon: { fontSize: 28 },
+  callBtnIcon: { fontSize: FONT.xxl },
   deleteBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: rw(48),
+    height: rw(48),
+    borderRadius: rw(24),
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deleteBtnIcon: { fontSize: 22 },
+  deleteBtnIcon: { fontSize: FONT.xl },
+  disabled: { opacity: 0.4 },
 });

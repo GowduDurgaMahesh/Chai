@@ -1,130 +1,156 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity,
-  StyleSheet, SafeAreaView, StatusBar,
-  KeyboardAvoidingView, Platform, Alert, ActivityIndicator,
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  StatusBar, KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { useTheme } from '../constants/theme';
 import { resetPassword } from '../services/supabase';
+import { useTheme } from '../constants/theme';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP } from '../constants/responsive';
+
+type Step = 'request' | 'sent';
 
 export default function ForgotPasswordScreen() {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const T = useTheme();
+
+  const [step, setStep] = useState<Step>('request');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleReset = async () => {
-    if (!email.trim()) {
-      Alert.alert('Missing', 'Please enter your email address.');
+  const handleSend = async () => {
+    if (!email || !/\S+@\S+\.\S+/.test(email)) {
+      setError('Enter a valid email address');
       return;
     }
-
+    setError('');
     setLoading(true);
     try {
       await resetPassword(email.trim());
-      setSent(true);
+      setStep('sent');
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Something went wrong.');
+      setError(err.message || 'Something went wrong.');
     } finally {
       setLoading(false);
     }
   };
 
+  if (step === 'sent') {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+        <View style={styles.successContainer}>
+          <View style={[styles.successIcon, { backgroundColor: T.answerGreen + '20' }]}>
+            <Text style={styles.successEmoji}>✅</Text>
+          </View>
+          <Text style={[styles.successTitle, { color: T.textPrimary }]}>
+            Check your email
+          </Text>
+          <Text style={[styles.successBody, { color: T.textSecondary }]}>
+            We sent a reset link to{'\n'}
+            <Text style={{ color: T.textPrimary, fontWeight: '600' }}>{email}</Text>
+          </Text>
+          <TouchableOpacity
+            style={[styles.btn, { backgroundColor: T.answerGreen }]}
+            onPress={() => navigation.navigate('Login')}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.btnText}>Back to Login</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.ghostBtn, { borderColor: T.divider }]}
+            onPress={() => { setStep('request'); setEmail(''); }}
+            hitSlop={HIT_SLOP}
+          >
+            <Text style={[styles.ghostBtnText, { color: T.textSecondary }]}>
+              Try another email
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-      <StatusBar barStyle={T.bg === '#FFFFFF' ? 'dark-content' : 'light-content'} />
+    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+
+      {/* Header */}
+      <View style={[styles.header, { borderBottomColor: T.divider }]}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          hitSlop={HIT_SLOP}
+        >
+          <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Reset Password</Text>
+        <View style={styles.headerRight} />
+      </View>
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.inner}
       >
-        {/* Back button */}
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={[styles.backText, { color: T.blue }]}>← Back</Text>
-        </TouchableOpacity>
-
-        {!sent ? (
-          <>
-            {/* Header */}
-            <View style={styles.headerSection}>
-              <Text style={styles.headerEmoji}>🔑</Text>
-              <Text style={[styles.title, { color: T.textPrimary }]}>
-                Forgot Password
-              </Text>
-              <Text style={[styles.subtitle, { color: T.textSecondary }]}>
-                Enter your email and we'll send you a reset link.
-              </Text>
-            </View>
-
-            {/* Email input */}
-            <View style={[styles.inputBox, { backgroundColor: T.surface, borderColor: T.divider }]}>
-              <Text style={styles.inputIcon}>✉️</Text>
-              <TextInput
-                style={[styles.input, { color: T.textPrimary }]}
-                placeholder="Email address"
-                placeholderTextColor={T.textMuted}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoFocus
-              />
-            </View>
-
-            {/* Submit button */}
-            <TouchableOpacity
-              style={[styles.resetBtn, { backgroundColor: T.blue }]}
-              onPress={handleReset}
-              activeOpacity={0.85}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#FFF" />
-              ) : (
-                <Text style={styles.resetBtnText}>Send Reset Link</Text>
-              )}
-            </TouchableOpacity>
-          </>
-        ) : (
-          /* Success state */
-          <View style={styles.successSection}>
-            <Text style={styles.successEmoji}>📧</Text>
-            <Text style={[styles.successTitle, { color: T.textPrimary }]}>
-              Check Your Email
-            </Text>
-            <Text style={[styles.successSub, { color: T.textSecondary }]}>
-              We sent a password reset link to:
-            </Text>
-            <Text style={[styles.successEmail, { color: T.blue }]}>
-              {email}
-            </Text>
-            <Text style={[styles.successNote, { color: T.textMuted }]}>
-              Click the link in the email to reset your password. Check your spam folder if you don't see it.
-            </Text>
-            <TouchableOpacity
-              style={[styles.resetBtn, { backgroundColor: T.blue, marginTop: 24 }]}
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.resetBtnText}>Back to Sign In</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.resendBtn}
-              onPress={() => setSent(false)}
-            >
-              <Text style={[styles.resendText, { color: T.textSecondary }]}>
-                Didn't receive it?{' '}
-                <Text style={{ color: T.blue }}>Resend</Text>
-              </Text>
-            </TouchableOpacity>
+        {/* Icon section */}
+        <View style={styles.iconSection}>
+          <View style={[styles.lockCircle, { backgroundColor: T.answerGreen + '20' }]}>
+            <Text style={styles.lockEmoji}>🔒</Text>
           </View>
-        )}
+          <Text style={[styles.title, { color: T.textPrimary }]}>
+            Forgot your password?
+          </Text>
+          <Text style={[styles.subtitle, { color: T.textSecondary }]}>
+            Enter your email and we'll send you a reset link.
+          </Text>
+        </View>
+
+        {/* Form */}
+        <View style={styles.formSection}>
+          <View style={[
+            styles.inputBox,
+            { backgroundColor: T.surface, borderColor: error ? T.endRed : T.divider },
+          ]}>
+            <TextInput
+              style={[styles.input, { color: T.textPrimary }]}
+              placeholder="Email address"
+              placeholderTextColor={T.textMuted}
+              value={email}
+              onChangeText={v => { setEmail(v); setError(''); }}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={handleSend}
+            />
+          </View>
+          {error ? (
+            <Text style={[styles.errorText, { color: T.endRed }]}>{error}</Text>
+          ) : null}
+
+          <TouchableOpacity
+            style={[styles.btn, { backgroundColor: T.answerGreen }, loading && styles.disabled]}
+            onPress={handleSend}
+            activeOpacity={0.85}
+            disabled={loading}
+          >
+            {loading
+              ? <ActivityIndicator color="#FFF" />
+              : <Text style={styles.btnText}>Send Reset Link</Text>}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.backToLogin}
+            onPress={() => navigation.navigate('Login')}
+            hitSlop={HIT_SLOP}
+          >
+            <Text style={[styles.backToLoginText, { color: T.blue }]}>
+              Back to Sign In
+            </Text>
+          </TouchableOpacity>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -132,24 +158,113 @@ export default function ForgotPasswordScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  inner: { flex: 1, paddingHorizontal: 24, paddingTop: 16 },
-  backBtn: { paddingVertical: 8, marginBottom: 24 },
-  backText: { fontSize: 15, fontWeight: '500' },
-  headerSection: { alignItems: 'center', marginBottom: 40, gap: 12 },
-  headerEmoji: { fontSize: 56 },
-  title: { fontSize: 28, fontWeight: '300' },
-  subtitle: { fontSize: 15, textAlign: 'center', lineHeight: 22 },
-  inputBox: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, gap: 10, marginBottom: 16 },
-  inputIcon: { fontSize: 18 },
-  input: { flex: 1, fontSize: 16, paddingVertical: 14 },
-  resetBtn: { borderRadius: 28, paddingVertical: 16, alignItems: 'center', elevation: 4 },
-  resetBtnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
-  successSection: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
-  successEmoji: { fontSize: 64, marginBottom: 8 },
-  successTitle: { fontSize: 26, fontWeight: '300' },
-  successSub: { fontSize: 15 },
-  successEmail: { fontSize: 16, fontWeight: '600' },
-  successNote: { fontSize: 13, textAlign: 'center', lineHeight: 20, paddingHorizontal: 16, marginTop: 8 },
-  resendBtn: { paddingVertical: 12 },
-  resendText: { fontSize: 14 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+  },
+  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
+  backIcon: { fontSize: FONT.xxl },
+  headerTitle: {
+    flex: 1,
+    fontSize: FONT.lg,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -0.2,
+  },
+  headerRight: { width: TOUCH.sm },
+  inner: {
+    flex: 1,
+    paddingHorizontal: SPACING.xxl,
+  },
+  iconSection: {
+    alignItems: 'center',
+    paddingTop: SPACING.xxxl,
+    paddingBottom: SPACING.xxl,
+    gap: SPACING.md,
+  },
+  lockCircle: {
+    width: TOUCH.xl,
+    height: TOUCH.xl,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+  lockEmoji: { fontSize: FONT.xxxl },
+  title: {
+    fontSize: FONT.xxl,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    fontSize: FONT.md,
+    textAlign: 'center',
+    lineHeight: FONT.xxl,
+  },
+  formSection: { gap: SPACING.md },
+  inputBox: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    paddingHorizontal: SPACING.lg,
+    minHeight: TOUCH.lg,
+    justifyContent: 'center',
+  },
+  input: { fontSize: FONT.md },
+  errorText: {
+    fontSize: FONT.xs,
+    marginTop: SPACING.xs,
+    marginLeft: SPACING.xs,
+  },
+  btn: {
+    height: TOUCH.lg,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    marginTop: SPACING.xs,
+  },
+  btnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+  ghostBtn: {
+    height: TOUCH.lg,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+  },
+  ghostBtnText: { fontSize: FONT.md, fontWeight: '500' },
+  disabled: { opacity: 0.65 },
+  backToLogin: { alignItems: 'center', paddingVertical: SPACING.md },
+  backToLoginText: { fontSize: FONT.md, fontWeight: '500' },
+  successContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.xxl,
+    gap: SPACING.lg,
+  },
+  successIcon: {
+    width: TOUCH.xl,
+    height: TOUCH.xl,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+  successEmoji: { fontSize: FONT.xxxl },
+  successTitle: {
+    fontSize: FONT.xxl,
+    fontWeight: '600',
+    textAlign: 'center',
+    letterSpacing: -0.3,
+  },
+  successBody: {
+    fontSize: FONT.md,
+    textAlign: 'center',
+    lineHeight: FONT.xxl,
+    marginBottom: SPACING.sm,
+  },
 });

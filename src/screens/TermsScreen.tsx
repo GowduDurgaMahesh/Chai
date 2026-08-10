@@ -1,10 +1,12 @@
 import React from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar,
+  StyleSheet, StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rs } from '../constants/responsive';
 
 const SECTIONS = [
   {
@@ -46,16 +48,23 @@ export default function TermsScreen() {
   const T = useTheme();
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: T.bg }]}
+      edges={['top', 'left', 'right']}
+    >
       <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          hitSlop={HIT_SLOP}
+        >
           <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Terms of Service</Text>
-        <View style={{ width: 40 }} />
+        <View style={styles.headerRight} />
       </View>
 
       <ScrollView
@@ -77,7 +86,7 @@ export default function TermsScreen() {
           </View>
         ))}
 
-        <View style={{ height: 32 }} />
+        <SafeAreaView edges={['bottom']} style={styles.bottomPad} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -88,33 +97,41 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
   },
-  backBtn: { width: 40 },
-  backIcon: { fontSize: 22 },
+  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
+  backIcon: { fontSize: FONT.xxl },
   headerTitle: {
     flex: 1,
-    fontSize: 17,
+    fontSize: FONT.lg,
     fontWeight: '600',
     textAlign: 'center',
     letterSpacing: -0.2,
   },
-  scrollContent: { padding: 20 },
-  lastUpdated: {
-    fontSize: 13,
-    marginBottom: 24,
+  headerRight: { width: TOUCH.sm },
+  scrollContent: {
+    padding: SPACING.xl,
+    flexGrow: 1,
   },
-  section: { marginBottom: 24 },
+  lastUpdated: {
+    fontSize: FONT.sm,
+    marginBottom: SPACING.xl,
+  },
+  section: {
+    marginBottom: SPACING.xl,
+  },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: FONT.md,
     fontWeight: '600',
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
     letterSpacing: -0.1,
+    lineHeight: rs(22),
   },
   sectionBody: {
-    fontSize: 14,
-    lineHeight: 24,
+    fontSize: FONT.sm,
+    lineHeight: rs(22),
   },
+  bottomPad: { height: SPACING.xl },
 });

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, SafeAreaView, StatusBar, TextInput,
+  StyleSheet, StatusBar, TextInput,
   Alert, ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
@@ -11,6 +12,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { cloneVoice } from '../services/elevenlabs';
 import { supabase } from '../services/supabase';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type EditContactNav = NativeStackNavigationProp<RootStackParamList, 'EditContact'>;
 type EditContactRoute = RouteProp<RootStackParamList, 'EditContact'>;
@@ -39,10 +41,7 @@ export default function EditContactScreen() {
   const loadContact = async () => {
     try {
       const { data, error } = await supabase
-        .from('contacts')
-        .select('*')
-        .eq('id', contactId)
-        .single();
+        .from('contacts').select('*').eq('id', contactId).single();
       if (!error && data) {
         setName(data.name || '');
         setPhone(data.phone || '');
@@ -130,28 +129,31 @@ export default function EditContactScreen() {
 
   if (fetching) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
-        <ActivityIndicator style={{ flex: 1 }} color={T.answerGreen} size="large" />
+      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <ActivityIndicator style={styles.loader} color={T.answerGreen} size="large" />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
       <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={HIT_SLOP}>
           <Text style={[styles.backBtn, { color: T.blue }]}>← Back</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Edit Contact</Text>
-        <View style={{ width: 60 }} />
+        <View style={styles.headerRight} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-
-        {/* Avatar preview */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Avatar */}
         <View style={styles.avatarSection}>
           <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
             <Text style={styles.avatarText}>
@@ -173,7 +175,7 @@ export default function EditContactScreen() {
           />
         </View>
 
-        {/* Phone Number (optional) */}
+        {/* Phone */}
         <Text style={[styles.label, { color: T.textSecondary }]}>PHONE NUMBER (OPTIONAL)</Text>
         <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
           <TextInput
@@ -199,11 +201,7 @@ export default function EditContactScreen() {
             styles.uploadBtn,
             {
               backgroundColor: T.surface,
-              borderColor: voiceFile
-                ? T.answerGreen
-                : existingVoiceId
-                  ? T.blue
-                  : T.divider,
+              borderColor: voiceFile ? T.answerGreen : existingVoiceId ? T.blue : T.divider,
             },
           ]}
           onPress={pickVoiceFile}
@@ -213,12 +211,8 @@ export default function EditContactScreen() {
             {voiceFile ? '✅' : existingVoiceId ? '🎤' : '🎵'}
           </Text>
           <View style={styles.uploadInfo}>
-            <Text style={[styles.uploadTitle, { color: T.textPrimary }]}>
-              {voiceFile
-                ? voiceFile.name
-                : existingVoiceId
-                  ? 'Voice cloned ✓'
-                  : 'Upload Voice File'}
+            <Text style={[styles.uploadTitle, { color: T.textPrimary }]} numberOfLines={1}>
+              {voiceFile ? voiceFile.name : existingVoiceId ? 'Voice cloned ✓' : 'Upload Voice File'}
             </Text>
             <Text style={[styles.uploadSub, { color: T.textSecondary }]}>
               {voiceFile ? 'Tap to change' : 'MP3, M4A, WAV • Max 10MB'}
@@ -239,6 +233,7 @@ export default function EditContactScreen() {
             multiline
             numberOfLines={2}
             maxLength={60}
+            textAlignVertical="top"
           />
           <Text style={[styles.charCount, { color: T.textMuted }]}>{situation.length}/60</Text>
         </View>
@@ -295,16 +290,18 @@ export default function EditContactScreen() {
           })}
         </View>
 
-        {/* Delete button */}
-        <TouchableOpacity
-          style={[styles.deleteBtn, { borderColor: T.endRed }]}
-          onPress={handleDelete}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.deleteBtnText, { color: T.endRed }]}>🗑️ Delete Contact</Text>
-        </TouchableOpacity>
+        {/* Delete */}
+        <View style={styles.deleteSection}>
+          <TouchableOpacity
+            style={[styles.deleteBtn, { borderColor: T.endRed }]}
+            onPress={handleDelete}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.deleteBtnText, { color: T.endRed }]}>🗑️ Delete Contact</Text>
+          </TouchableOpacity>
+        </View>
 
-        <View style={{ height: 120 }} />
+        <View style={styles.bottomSpacer} />
       </ScrollView>
 
       {/* Bottom buttons */}
@@ -317,7 +314,7 @@ export default function EditContactScreen() {
           <Text style={[styles.cancelText, { color: T.textSecondary }]}>Cancel</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.submitBtn, { backgroundColor: T.answerGreen }]}
+          style={[styles.submitBtn, { backgroundColor: T.answerGreen }, loading && styles.disabled]}
           onPress={handleSave}
           activeOpacity={0.85}
           disabled={loading}
@@ -337,50 +334,119 @@ export default function EditContactScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  loader: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
   },
-  backBtn: { fontSize: 15, fontWeight: '500' },
-  headerTitle: { fontSize: 18, fontWeight: '500' },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 8 },
-  avatarSection: { alignItems: 'center', paddingVertical: 20 },
+  backBtn: { fontSize: FONT.md, fontWeight: '500' },
+  headerTitle: { fontSize: FONT.lg, fontWeight: '600' },
+  headerRight: { width: rw(60) },
+  scrollContent: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.sm,
+  },
+  avatarSection: { alignItems: 'center', paddingVertical: SPACING.xl },
   avatar: {
-    width: 80, height: 80, borderRadius: 40,
-    alignItems: 'center', justifyContent: 'center', elevation: 4,
+    width: rw(80),
+    height: rw(80),
+    borderRadius: rw(40),
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
   },
-  avatarText: { color: '#FFF', fontSize: 32, fontWeight: '300' },
-  label: { fontSize: 11, fontWeight: '600', letterSpacing: 1.2, marginTop: 24, marginBottom: 6 },
-  labelSub: { fontSize: 12, marginBottom: 10, lineHeight: 18 },
-  inputWrapper: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 4 },
-  input: { fontSize: 16, paddingVertical: 12 },
-  inputMulti: { fontSize: 15, paddingVertical: 12, minHeight: 70, textAlignVertical: 'top' },
-  charCount: { fontSize: 11, textAlign: 'right', paddingBottom: 8 },
+  avatarText: { color: '#FFF', fontSize: FONT.xxxl, fontWeight: '300' },
+  label: {
+    fontSize: FONT.xs,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    marginTop: SPACING.xl,
+    marginBottom: SPACING.sm,
+  },
+  labelSub: { fontSize: FONT.xs, marginBottom: SPACING.sm, lineHeight: rs(18) },
+  inputWrapper: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: rs(4),
+  },
+  input: {
+    fontSize: FONT.md,
+    paddingVertical: SPACING.md,
+    minHeight: TOUCH.md,
+  },
+  inputMulti: {
+    fontSize: FONT.md,
+    paddingVertical: SPACING.md,
+    minHeight: rw(70),
+  },
+  charCount: { fontSize: FONT.xs, textAlign: 'right', paddingBottom: SPACING.sm },
   uploadBtn: {
-    flexDirection: 'row', alignItems: 'center',
-    borderRadius: 12, borderWidth: 1.5, padding: 16, gap: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    padding: SPACING.lg,
+    gap: SPACING.md,
+    minHeight: TOUCH.lg,
   },
-  uploadIcon: { fontSize: 28 },
-  uploadInfo: { flex: 1 },
-  uploadTitle: { fontSize: 15, fontWeight: '500' },
-  uploadSub: { fontSize: 12, marginTop: 2 },
-  uploadArrow: { fontSize: 22 },
-  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  chip: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1 },
-  chipText: { fontSize: 14, fontWeight: '500' },
-  deleteBtn: { marginTop: 32, borderRadius: 12, borderWidth: 1.5, paddingVertical: 14, alignItems: 'center' },
-  deleteBtnText: { fontSize: 15, fontWeight: '500' },
+  uploadIcon: { fontSize: rw(28) },
+  uploadInfo: { flex: 1, minWidth: 0 },
+  uploadTitle: { fontSize: FONT.md, fontWeight: '500' },
+  uploadSub: { fontSize: FONT.xs, marginTop: rs(2) },
+  uploadArrow: { fontSize: FONT.xxl, flexShrink: 0 },
+  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
+  chip: {
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    minHeight: TOUCH.sm,
+    justifyContent: 'center',
+  },
+  chipText: { fontSize: FONT.sm, fontWeight: '500' },
+  deleteSection: { marginTop: SPACING.xxxl, marginBottom: SPACING.lg },
+  deleteBtn: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    minHeight: TOUCH.md,
+    justifyContent: 'center',
+  },
+  deleteBtnText: { fontSize: FONT.md, fontWeight: '500' },
+  bottomSpacer: { height: rw(100) },
   bottomBar: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    flexDirection: 'row', paddingHorizontal: 20,
-    paddingBottom: 36, paddingTop: 16, borderTopWidth: 1, gap: 12,
+    flexDirection: 'row',
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.xl,
+    paddingTop: SPACING.lg,
+    borderTopWidth: 1,
+    gap: SPACING.md,
   },
-  cancelBtn: { flex: 1, borderRadius: 28, paddingVertical: 14, alignItems: 'center', borderWidth: 1.5 },
-  cancelText: { fontSize: 16, fontWeight: '500' },
-  submitBtn: { flex: 2, borderRadius: 28, paddingVertical: 14, alignItems: 'center', elevation: 4 },
-  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  cancelBtn: {
+    flex: 1,
+    borderRadius: RADIUS.pill,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    minHeight: TOUCH.lg,
+  },
+  cancelText: { fontSize: FONT.md, fontWeight: '500' },
+  submitBtn: {
+    flex: 2,
+    borderRadius: RADIUS.pill,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    minHeight: TOUCH.lg,
+  },
+  submitText: { color: '#FFFFFF', fontSize: FONT.md, fontWeight: '600' },
+  disabled: { opacity: 0.65 },
 });

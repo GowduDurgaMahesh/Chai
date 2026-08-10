@@ -1,192 +1,245 @@
 import React, { useEffect, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity,
-  StyleSheet, SafeAreaView, Animated, StatusBar,
+  View, Text, TouchableOpacity, StyleSheet,
+  StatusBar, Animated,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-import { PERSONAS } from '../constants/callConfig';
 import { useTheme, getAvatarColor } from '../constants/theme';
-import { useRingtone } from '../hooks/useRingtone';
+import { PERSONAS } from '../constants/callConfig';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
-type DialingNav = NativeStackNavigationProp<RootStackParamList, 'Dialing'>;
 
 export default function DialingScreen() {
-  const navigation = useNavigation<DialingNav>();
+  const navigation = useNavigation<any>();
   const route = useRoute<DialingRouteProp>();
-  const { personaKey, situation, moodKey, callType, contactId, voiceId, contactName } = route.params;
-  const persona = PERSONAS[personaKey];
-  const avatarColor = getAvatarColor(contactName || persona.name);
-  const T = useTheme();
-  const { playRingtone, stopRingtone } = useRingtone();
+  const {
+    personaKey, situation, moodKey, callType,
+    contactId, voiceId, contactName, plan,
+  } = route.params;
 
-  const ring1 = useRef(new Animated.Value(0)).current;
-  const ring2 = useRef(new Animated.Value(0)).current;
-  const ring3 = useRef(new Animated.Value(0)).current;
-  const fadeIn = useRef(new Animated.Value(0)).current;
-  const slideUp = useRef(new Animated.Value(30)).current;
+  const persona = PERSONAS[personaKey];
+  const T = useTheme();
+  const avatarColor = getAvatarColor(contactName || persona.name);
+
+  const ring1 = useRef(new Animated.Value(1)).current;
+  const ring2 = useRef(new Animated.Value(1)).current;
+  const ring3 = useRef(new Animated.Value(1)).current;
+  const opacity1 = useRef(new Animated.Value(0.6)).current;
+  const opacity2 = useRef(new Animated.Value(0.4)).current;
+  const opacity3 = useRef(new Animated.Value(0.2)).current;
 
   useEffect(() => {
-    playRingtone();
-
-    Animated.parallel([
-      Animated.timing(fadeIn, { toValue: 1, duration: 500, useNativeDriver: true }),
-      Animated.timing(slideUp, { toValue: 0, duration: 500, useNativeDriver: true }),
-    ]).start();
-
-    const ripple = (anim: Animated.Value, delay: number) =>
+    const pulse = (scale: Animated.Value, opacity: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
-          Animated.timing(anim, { toValue: 1, duration: 2000, useNativeDriver: true }),
-          Animated.timing(anim, { toValue: 0, duration: 0, useNativeDriver: true }),
+          Animated.parallel([
+            Animated.timing(scale, { toValue: 1.5, duration: 1200, useNativeDriver: true }),
+            Animated.timing(opacity, { toValue: 0, duration: 1200, useNativeDriver: true }),
+          ]),
+          Animated.parallel([
+            Animated.timing(scale, { toValue: 1, duration: 0, useNativeDriver: true }),
+            Animated.timing(opacity, { toValue: 0.6, duration: 0, useNativeDriver: true }),
+          ]),
         ])
       );
 
-    const r1 = ripple(ring1, 0);
-    const r2 = ripple(ring2, 650);
-    const r3 = ripple(ring3, 1300);
-    r1.start(); r2.start(); r3.start();
+    const a1 = pulse(ring1, opacity1, 0);
+    const a2 = pulse(ring2, opacity2, 400);
+    const a3 = pulse(ring3, opacity3, 800);
+    a1.start(); a2.start(); a3.start();
 
-    const timer = setTimeout(async () => {
-      await stopRingtone();
+    const timer = setTimeout(() => {
       navigation.replace('InCall', {
-        personaKey,
-        situation,
-        moodKey,
-        callType,
-        contactId,
-        voiceId,
-        contactName,
+        personaKey, situation, moodKey, callType,
+        contactId, voiceId, contactName, plan,
       });
-    }, 4000);
+    }, 3000);
 
     return () => {
       clearTimeout(timer);
-      stopRingtone();
-      r1.stop(); r2.stop(); r3.stop();
+      a1.stop(); a2.stop(); a3.stop();
     };
   }, []);
 
-  const handleDecline = async () => {
-    await stopRingtone();
-    navigation.goBack();
-  };
-
-  const handleAnswer = async () => {
-    await stopRingtone();
-    navigation.replace('InCall', {
-      personaKey,
-      situation,
-      moodKey,
-      callType,
-      contactId,
-      voiceId,
-      contactName,
-    });
-  };
-
-  const rippleStyle = (anim: Animated.Value) => ({
-    position: 'absolute' as const,
-    width: 140, height: 140, borderRadius: 70,
-    borderWidth: 1,
-    borderColor: avatarColor,
-    opacity: anim.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.6, 0] }),
-    transform: [{ scale: anim.interpolate({ inputRange: [0, 1], outputRange: [1, 2.8] }) }],
-  });
+  const handleEndCall = () => navigation.navigate('Home');
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.incomingBg }]}>
-      <StatusBar barStyle="light-content" backgroundColor={T.incomingBg} />
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <StatusBar barStyle="light-content" backgroundColor="#0A0F1E" />
 
-      {/* Top info */}
-      <Animated.View style={[styles.topSection, { opacity: fadeIn, transform: [{ translateY: slideUp }] }]}>
-        <Text style={styles.callingLabel}>Calling...</Text>
-        <Text style={styles.callerName}>{contactName || persona.name}</Text>
-        <Text style={styles.callerSub}>{persona.label} • {situation.label}</Text>
-      </Animated.View>
+      {/* Status */}
+      <View style={styles.statusRow}>
+        <View style={styles.statusDot} />
+        <Text style={styles.statusText}>Calling...</Text>
+      </View>
 
-      {/* Avatar with ripples */}
+      {/* Avatar with rings */}
       <View style={styles.avatarSection}>
-        <Animated.View style={rippleStyle(ring3)} />
-        <Animated.View style={rippleStyle(ring2)} />
-        <Animated.View style={rippleStyle(ring1)} />
-        <Animated.View style={[styles.avatarOuter, { borderColor: avatarColor }]}>
-          <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
-            <Text style={styles.avatarInitial}>
+        <View style={styles.ringsWrapper}>
+          {[ring3, ring2, ring1].map((ring, i) => (
+            <Animated.View
+              key={i}
+              style={[
+                styles.ring,
+                {
+                  backgroundColor: avatarColor,
+                  transform: [{ scale: ring }],
+                  opacity: [opacity3, opacity2, opacity1][i],
+                  width: rw(130),
+                  height: rw(130),
+                  borderRadius: rw(65),
+                },
+              ]}
+            />
+          ))}
+          <View style={[styles.avatar, { backgroundColor: avatarColor, width: rw(130), height: rw(130), borderRadius: rw(65) }]}>
+            <Text style={styles.avatarText}>
               {(contactName || persona.name).charAt(0).toUpperCase()}
             </Text>
           </View>
-        </Animated.View>
+        </View>
+
+        <Text style={styles.contactName} numberOfLines={1}>
+          {contactName || persona.name}
+        </Text>
+        <Text style={styles.contactSub} numberOfLines={1}>
+          {persona.label} · {situation.label}
+        </Text>
       </View>
 
-      {/* Action buttons */}
-      <Animated.View style={[styles.bottomSection, { opacity: fadeIn }]}>
-        <View style={styles.actionRow}>
-          <TouchableOpacity style={styles.actionBtn}>
-            <View style={styles.actionBtnCircle}>
-              <Text style={styles.actionBtnIcon}>💬</Text>
-            </View>
-            <Text style={styles.actionBtnLabel}>Message</Text>
+      {/* Controls */}
+      <View style={styles.controlsSection}>
+        <View style={styles.controlRow}>
+          <TouchableOpacity style={styles.controlBtn} activeOpacity={0.7}>
+            <Text style={styles.controlIcon}>⌨️</Text>
+            <Text style={styles.controlLabel}>Keypad</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionBtn}>
-            <View style={styles.actionBtnCircle}>
-              <Text style={styles.actionBtnIcon}>⏰</Text>
-            </View>
-            <Text style={styles.actionBtnLabel}>Reminder</Text>
+          <TouchableOpacity style={styles.controlBtn} activeOpacity={0.7}>
+            <Text style={styles.controlIcon}>🎙️</Text>
+            <Text style={styles.controlLabel}>Mute</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.controlBtn} activeOpacity={0.7}>
+            <Text style={styles.controlIcon}>🔊</Text>
+            <Text style={styles.controlLabel}>Speaker</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.callActionRow}>
-          <View style={styles.callActionItem}>
-            <TouchableOpacity
-              style={[styles.callActionBtn, { backgroundColor: T.endRed }]}
-              onPress={handleDecline}
-            >
-              <Text style={styles.callActionIcon}>📵</Text>
-            </TouchableOpacity>
-            <Text style={styles.callActionLabel}>Decline</Text>
-          </View>
-
-          <View style={styles.callActionItem}>
-            <TouchableOpacity
-              style={[styles.callActionBtn, { backgroundColor: T.answerGreen }]}
-              onPress={handleAnswer}
-            >
-              <Text style={styles.callActionIcon}>📞</Text>
-            </TouchableOpacity>
-            <Text style={styles.callActionLabel}>Answer</Text>
-          </View>
-        </View>
-
-        <Text style={styles.swipeHint}>Swipe up to answer</Text>
-      </Animated.View>
+        {/* End Call */}
+        <TouchableOpacity
+          style={styles.endCallBtn}
+          onPress={handleEndCall}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.endCallIcon}>📵</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center' },
-  topSection: { alignItems: 'center', paddingTop: 48, gap: 6 },
-  callingLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 15, letterSpacing: 0.3 },
-  callerName: { color: '#FFFFFF', fontSize: 42, fontWeight: '300', letterSpacing: -0.5 },
-  callerSub: { color: 'rgba(255,255,255,0.6)', fontSize: 15, textAlign: 'center', paddingHorizontal: 32 },
-  avatarSection: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  avatarOuter: { width: 148, height: 148, borderRadius: 74, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 140, height: 140, borderRadius: 70, alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { color: '#FFFFFF', fontSize: 64, fontWeight: '300' },
-  bottomSection: { width: '100%', paddingBottom: 48, paddingHorizontal: 32, gap: 32 },
-  actionRow: { flexDirection: 'row', justifyContent: 'center', gap: 48 },
-  actionBtn: { alignItems: 'center', gap: 8 },
-  actionBtnCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
-  actionBtnIcon: { fontSize: 24 },
-  actionBtnLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 13 },
-  callActionRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16 },
-  callActionItem: { alignItems: 'center', gap: 10 },
-  callActionBtn: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', elevation: 8 },
-  callActionIcon: { fontSize: 30 },
-  callActionLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 14 },
-  swipeHint: { color: 'rgba(255,255,255,0.4)', fontSize: 13, textAlign: 'center' },
+  container: {
+    flex: 1,
+    backgroundColor: '#0A0F1E',
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: SPACING.xl,
+    gap: SPACING.sm,
+  },
+  statusDot: {
+    width: rs(8),
+    height: rs(8),
+    borderRadius: rs(4),
+    backgroundColor: '#00C853',
+  },
+  statusText: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: FONT.md,
+    fontWeight: '400',
+  },
+  avatarSection: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.lg,
+  },
+  ringsWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.lg,
+  },
+  ring: {
+    position: 'absolute',
+  },
+  avatar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  avatarText: {
+    color: '#FFFFFF',
+    fontSize: rw(52),
+    fontWeight: '300',
+  },
+  contactName: {
+    fontSize: FONT.xxxl,
+    fontWeight: '300',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+    textAlign: 'center',
+    paddingHorizontal: SPACING.xl,
+  },
+  contactSub: {
+    fontSize: FONT.sm,
+    color: 'rgba(255,255,255,0.45)',
+    textAlign: 'center',
+    paddingHorizontal: SPACING.xxxl,
+  },
+  controlsSection: {
+    paddingHorizontal: SPACING.xxl,
+    paddingBottom: SPACING.xxl,
+    gap: SPACING.xl,
+    alignItems: 'center',
+  },
+  controlRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    gap: SPACING.lg,
+  },
+  controlBtn: {
+    flex: 1,
+    height: rw(72),
+    borderRadius: RADIUS.lg,
+    backgroundColor: 'rgba(255,255,255,0.09)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: rs(6),
+  },
+  controlIcon: { fontSize: FONT.xl },
+  controlLabel: {
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: FONT.xs,
+  },
+  endCallBtn: {
+    width: rw(72),
+    height: rw(72),
+    borderRadius: rw(36),
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 8,
+    shadowColor: '#EF4444',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+  },
+  endCallIcon: { fontSize: FONT.xxl },
 });
