@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { PersonaKey, MoodKey, CallTypeKey, Situation } from '../constants/callConfig';
 import { supabase } from '../services/supabase';
+import { useTheme } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import OnboardingScreen from '../screens/OnboardingScreen';
@@ -67,6 +69,50 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+// Inner component — can safely use useTheme() since it's inside ThemeProvider
+function Navigator({ initialRoute }: { initialRoute: keyof RootStackParamList }) {
+  const T = useTheme();
+
+  return (
+    <>
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.navBg}
+      />
+      <NavigationContainer>
+        <Stack.Navigator
+          initialRouteName={initialRoute}
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: T.bg },
+          }}
+        >
+          <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ animation: 'fade' }} />
+          <Stack.Screen name="Login" component={LoginScreen} options={{ animation: 'fade' }} />
+          <Stack.Screen name="SignUp" component={SignUpScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="Home" component={HomeScreen} options={{ animation: 'fade' }} />
+          <Stack.Screen name="DialPad" component={DialPadScreen} options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="Contacts" component={ContactsScreen} options={{ animation: 'fade' }} />
+          <Stack.Screen name="Setup" component={SetupScreen} options={{ animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="Settings" component={SettingsScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="ContactSetup" component={ContactSetupScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="ContactDetails" component={ContactDetailsScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="EditContact" component={EditContactScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="Ringtone" component={RingtoneScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="Terms" component={TermsScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="Dialing" component={DialingScreen} options={{ animation: 'fade', gestureEnabled: false }} />
+          <Stack.Screen name="InCall" component={InCallScreen} options={{ animation: 'fade', gestureEnabled: false }} />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </>
+  );
+}
+
+// Outer component — handles auth state only, no theme dependency
 export default function AppNavigator() {
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -76,7 +122,6 @@ export default function AppNavigator() {
     async function init() {
       const onboarded = await AsyncStorage.getItem('onboarding_complete');
       setOnboardingComplete(onboarded === 'true');
-
       const { data: { session } } = await supabase.auth.getSession();
       setSession(session);
       setLoading(false);
@@ -86,123 +131,16 @@ export default function AppNavigator() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session) => { setSession(session); }
     );
-
     return () => subscription.unsubscribe();
   }, []);
 
   if (loading) return null;
 
-  const getInitialRoute = (): keyof RootStackParamList => {
-    if (!onboardingComplete) return 'Onboarding';
-    if (session) return 'Home';
-    return 'Login';
-  };
+  const initialRoute: keyof RootStackParamList = !onboardingComplete
+    ? 'Onboarding'
+    : session
+      ? 'Home'
+      : 'Login';
 
-  return (
-    <NavigationContainer>
-      <Stack.Navigator
-        initialRouteName={getInitialRoute()}
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: '#FFFFFF' },
-        }}
-      >
-        <Stack.Screen
-          name="Onboarding"
-          component={OnboardingScreen}
-          options={{ animation: 'fade' }}
-        />
-        <Stack.Screen
-          name="Login"
-          component={LoginScreen}
-          options={{ animation: 'fade' }}
-        />
-        <Stack.Screen
-          name="SignUp"
-          component={SignUpScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="ForgotPassword"
-          component={ForgotPasswordScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="Home"
-          component={HomeScreen}
-          options={{ animation: 'fade' }}
-        />
-        <Stack.Screen
-          name="DialPad"
-          component={DialPadScreen}
-          options={{ animation: 'slide_from_bottom' }}
-        />
-        <Stack.Screen
-          name="Contacts"
-          component={ContactsScreen}
-          options={{ animation: 'fade' }}
-        />
-        <Stack.Screen
-          name="Setup"
-          component={SetupScreen}
-          options={{ animation: 'slide_from_bottom' }}
-        />
-        <Stack.Screen
-          name="Settings"
-          component={SettingsScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="ContactSetup"
-          component={ContactSetupScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="ContactDetails"
-          component={ContactDetailsScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="EditContact"
-          component={EditContactScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="EditProfile"
-          component={EditProfileScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="Subscription"
-          component={SubscriptionScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="Ringtone"
-          component={RingtoneScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="Terms"
-          component={TermsScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="Privacy"
-          component={PrivacyScreen}
-          options={{ animation: 'slide_from_right' }}
-        />
-        <Stack.Screen
-          name="Dialing"
-          component={DialingScreen}
-          options={{ animation: 'fade', gestureEnabled: false }}
-        />
-        <Stack.Screen
-          name="InCall"
-          component={InCallScreen}
-          options={{ animation: 'fade', gestureEnabled: false }}
-        />
-      </Stack.Navigator>
-    </NavigationContainer>
-  );
+  return <Navigator initialRoute={initialRoute} />;
 }

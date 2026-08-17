@@ -1,56 +1,39 @@
-import { useColorScheme } from 'react-native';
+import { useContext } from 'react';
+import { ThemeContext } from '../context/ThemeContext';
+
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 export const LIGHT = {
-  // Backgrounds
   bg: '#FFFFFF',
   bgSecondary: '#F8F9FA',
   surface: '#F1F3F4',
   surfaceElevated: '#E8EAED',
-
-  // Text
   textPrimary: '#202124',
   textSecondary: '#5F6368',
   textMuted: '#9AA0A6',
   textBlue: '#1A73E8',
   textRed: '#D93025',
-
-  // Actions
   answerGreen: '#00C853',
   endRed: '#EA4335',
   endRedDark: '#C62828',
   blue: '#1A73E8',
   blueLight: '#4285F4',
-
-  // Call screen
   inCallBg: '#FFFFFF',
   callerName: '#202124',
-
-  // Controls
   controlBg: '#F1F3F4',
   controlBgActive: '#E8F0FE',
   controlBgMuted: '#FCE8E6',
-
-  // Nav
   navBg: '#FFFFFF',
   navActive: '#1A73E8',
   navInactive: '#5F6368',
-
-  // Divider
   divider: '#E8EAED',
-
-  // Incoming call
   incomingBg: '#1C2B4A',
   incomingText: '#FFFFFF',
-
-  // Avatar pulse
   pulseRing: 'rgba(26,115,232,0.2)',
-
-  // Search
   searchBg: '#F1F3F4',
-
-  // White
   white: '#FFFFFF',
   black: '#000000',
+  isDark: false,
 };
 
 export const DARK = {
@@ -83,13 +66,23 @@ export const DARK = {
   searchBg: '#2A2A2A',
   white: '#FFFFFF',
   black: '#000000',
+  isDark: true,
 };
 
 export type Theme = typeof LIGHT;
 
+// Hook — reads from ThemeContext (set by provider)
 export function useTheme(): Theme {
-  const scheme = useColorScheme();
-  return scheme === 'dark' ? DARK : LIGHT;
+  const ctx = useContext(ThemeContext);
+  return ctx.theme;
+}
+
+export function useThemeMode(): {
+  mode: ThemeMode;
+  setMode: (m: ThemeMode) => void;
+} {
+  const ctx = useContext(ThemeContext);
+  return { mode: ctx.mode, setMode: ctx.setMode };
 }
 
 export const AVATAR_COLORS = [

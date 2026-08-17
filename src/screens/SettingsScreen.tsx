@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTheme } from '../constants/theme';
+import { useTheme, useThemeMode, ThemeMode } from '../constants/theme';
 import { supabase, signOut } from '../services/supabase';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
@@ -33,6 +33,7 @@ const CALL_LANGUAGES = [
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
+  const { mode, setMode } = useThemeMode();
 
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
@@ -248,6 +249,43 @@ export default function SettingsScreen() {
             onPress={() => navigation.navigate('Ringtone')}
           />
 
+          {/* Appearance */}
+          <View style={[styles.row, { borderBottomColor: T.divider }]}>
+            <View style={[styles.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
+              <Text style={styles.rowIconText}>🎨</Text>
+            </View>
+            <View style={styles.rowContent}>
+              <Text style={[styles.rowLabel, { color: T.textPrimary }]}>Appearance</Text>
+              <Text style={[styles.rowSub, { color: T.textMuted }]}>
+                {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System Default'}
+              </Text>
+            </View>
+            <View style={styles.themeToggle}>
+              {(['light', 'dark', 'system'] as ThemeMode[]).map(m => (
+                <TouchableOpacity
+                  key={m}
+                  style={[
+                    styles.themeBtn,
+                    {
+                      backgroundColor: mode === m
+                        ? T.answerGreen
+                        : T.surface,
+                    },
+                  ]}
+                  onPress={() => setMode(m)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[
+                    styles.themeBtnText,
+                    { color: mode === m ? '#FFFFFF' : T.textSecondary },
+                  ]}>
+                    {m === 'system' ? 'Auto' : m === 'light' ? '☀️' : '🌙'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
           {/* App Language */}
           <TouchableOpacity
             style={[styles.row, { borderBottomColor: T.divider }]}
@@ -448,6 +486,21 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.lg,
     borderBottomWidth: 1,
     minHeight: TOUCH.md,
+  },
+  themeToggle: {
+    flexDirection: 'row',
+    gap: rs(4),
+  },
+  themeBtn: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: rs(6),
+    borderRadius: RADIUS.sm,
+    minWidth: rs(40),
+    alignItems: 'center',
+  },
+  themeBtnText: {
+    fontSize: FONT.xs,
+    fontWeight: '600',
   },
   langLabel: { flex: 1, fontSize: FONT.md },
   checkmark: { fontSize: FONT.xl, fontWeight: '600' },
