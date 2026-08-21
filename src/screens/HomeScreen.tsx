@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, StatusBar, TextInput,
+  StyleSheet, StatusBar, TextInput, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -11,42 +11,71 @@ import { supabase, getCallHistory } from '../services/supabase';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { PERSONAS } from '../constants/callConfig';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
+import { SHADOW } from '../constants/design';
 
 type HomeNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
-const AVATAR_COLORS = ['#4285F4','#EA4335','#FBBC04','#34A853','#FF6D00','#9C27B0','#00BCD4','#E91E63'];
+const AVATAR_COLORS = [
+  '#4285F4','#EA4335','#FBBC04','#34A853',
+  '#FF6D00','#9C27B0','#00BCD4','#E91E63',
+];
 
-const FAVORITES = [
-  { key: 'friend',   name: 'Alex',  color: AVATAR_COLORS[0] },
-  { key: 'partner',  name: 'Jamie', color: AVATAR_COLORS[3] },
-  { key: 'mom',      name: 'Mom',   color: AVATAR_COLORS[1] },
-  { key: 'dad',      name: 'Dad',   color: AVATAR_COLORS[5] },
-  { key: 'listener', name: 'Riley', color: AVATAR_COLORS[4] },
+const QUICK_DIAL = [
+  { key: 'friend',   name: 'Alex',  color: '#4285F4', emoji: '👦' },
+  { key: 'partner',  name: 'Jamie', color: '#34A853', emoji: '💚' },
+  { key: 'mom',      name: 'Mom',   color: '#E91E63', emoji: '👩' },
+  { key: 'dad',      name: 'Dad',   color: '#9C27B0', emoji: '👨' },
+  { key: 'listener', name: 'Riley', color: '#FF6D00', emoji: '🎧' },
 ];
 
 const MOCK_CALLS = [
-  { id: '1', name: 'Aanya Sharma',  initials: 'AS', color: AVATAR_COLORS[0], type: 'incoming', dur: '5:23',  time: '10:32 AM', group: 'Today' },
-  { id: '2', name: 'Kabir Singh',   initials: 'KS', color: AVATAR_COLORS[2], type: 'outgoing', dur: '12:47', time: '9:15 AM',  group: 'Today' },
-  { id: '3', name: 'Priya Nair',    initials: 'PN', color: AVATAR_COLORS[4], type: 'missed',   dur: '',      time: '8:03 AM',  group: 'Today' },
-  { id: '4', name: 'Dev Patel',     initials: 'DP', color: AVATAR_COLORS[1], type: 'outgoing', dur: '3:11',  time: '6:45 PM',  group: 'Yesterday' },
-  { id: '5', name: 'Meera Joshi',   initials: 'MJ', color: AVATAR_COLORS[3], type: 'incoming', dur: '18:02', time: '2:30 PM',  group: 'Yesterday' },
-  { id: '6', name: 'Rahul Verma',   initials: 'RV', color: AVATAR_COLORS[5], type: 'missed',   dur: '',      time: '11:15 AM', group: 'Yesterday' },
+  { id: '1', name: 'Aanya Sharma',  initials: 'AS', color: '#4285F4', type: 'incoming', dur: '5:23',  time: '10:32 AM', group: 'Today' },
+  { id: '2', name: 'Kabir Singh',   initials: 'KS', color: '#FBBC04', type: 'outgoing', dur: '12:47', time: '9:15 AM',  group: 'Today' },
+  { id: '3', name: 'Priya Nair',    initials: 'PN', color: '#00BCD4', type: 'missed',   dur: '',      time: '8:03 AM',  group: 'Today' },
+  { id: '4', name: 'Dev Patel',     initials: 'DP', color: '#EA4335', type: 'outgoing', dur: '3:11',  time: '6:45 PM',  group: 'Yesterday' },
+  { id: '5', name: 'Meera Joshi',   initials: 'MJ', color: '#34A853', type: 'incoming', dur: '18:02', time: '2:30 PM',  group: 'Yesterday' },
+  { id: '6', name: 'Rahul Verma',   initials: 'RV', color: '#9C27B0', type: 'missed',   dur: '',      time: '11:15 AM', group: 'Yesterday' },
 ];
+
+function getGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 5)  return 'Good night';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  if (h < 21) return 'Good evening';
+  return 'Good night';
+}
+
+function getGreetingEmoji(): string {
+  const h = new Date().getHours();
+  if (h < 5)  return '🌙';
+  if (h < 12) return '☀️';
+  if (h < 17) return '🌤️';
+  if (h < 21) return '🌆';
+  return '🌙';
+}
 
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNav>();
   const T = useTheme();
+
   const [calls, setCalls] = useState(MOCK_CALLS);
   const [userName, setUserName] = useState('');
+  const [userInitials, setUserInitials] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => { loadUser(); loadCalls(); }, []);
 
   const loadUser = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (user?.user_metadata?.full_name) {
-      setUserName(user.user_metadata.full_name.split(' ')[0]);
+      const name = user.user_metadata.full_name;
+      setUserName(name.split(' ')[0]);
+      setUserInitials(
+        name.split(' ').filter(Boolean).map((w: string) => w[0]).join('').toUpperCase().slice(0, 2)
+      );
     }
   };
 
@@ -69,45 +98,61 @@ export default function HomeScreen() {
     } catch { setCalls(MOCK_CALLS); }
   };
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadCalls();
+    setRefreshing(false);
+  }, []);
+
   const filteredCalls = searchQuery
     ? calls.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
     : calls;
 
   const groups = Array.from(new Set(filteredCalls.map(c => c.group)));
-  const callTypeIcon = (type: string) => type === 'outgoing' ? '↗' : '↙';
-  const callTypeColor = (type: string) =>
-    type === 'missed' ? T.endRed : type === 'outgoing' ? T.answerGreen : T.textSecondary;
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const getCallIcon = (type: string) =>
+    type === 'outgoing' ? '↗' : '↙';
+
+  const getCallColor = (type: string) =>
+    type === 'missed' ? T.endRed : type === 'outgoing' ? T.answerGreen : T.textSecondary;
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: T.bg }]}
+      style={[S.container, { backgroundColor: T.bg }]}
       edges={['top', 'left', 'right']}
     >
-      <StatusBar barStyle="dark-content" backgroundColor={T.navBg} />
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.navBg}
+      />
 
-      {/* App Bar */}
-      <View style={[styles.appBar, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
-        <View style={styles.greetingRow}>
-          <View style={styles.greetingText}>
-            <Text style={[styles.greetingSub, { color: T.textMuted }]} numberOfLines={1}>
-              {greeting}
-            </Text>
-            <Text style={[styles.greetingName, { color: T.textPrimary }]} numberOfLines={1}>
-              {userName || 'Welcome'}
-            </Text>
+      {/* ── Header ── */}
+      <View style={[S.header, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
+        <View style={S.headerTop}>
+          <View style={S.greetingBlock}>
+            <Text style={S.greetingEmoji}>{getGreetingEmoji()}</Text>
+            <View>
+              <Text style={[S.greetingLine, { color: T.textMuted }]}>{getGreeting()}</Text>
+              <Text style={[S.greetingName, { color: T.textPrimary }]} numberOfLines={1}>
+                {userName || 'Welcome back'}
+              </Text>
+            </View>
           </View>
+          <TouchableOpacity
+            style={[S.userAvatar, { backgroundColor: T.answerGreen }]}
+            onPress={() => navigation.navigate('Settings')}
+            activeOpacity={0.8}
+          >
+            <Text style={S.userAvatarText}>{userInitials || '?'}</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Capsule Search / Search Input */}
         {showSearch ? (
-          <View style={[styles.searchActiveBar, { backgroundColor: T.surface, borderColor: T.divider }]}>
-            <Text style={[styles.searchBarIcon, { color: T.textMuted }]}>🔍</Text>
+          <View style={[S.searchActive, { backgroundColor: T.surface, borderColor: T.blue }]}>
+            <Text style={[S.searchIcon, { color: T.blue }]}>🔍</Text>
             <TextInput
-              style={[styles.searchInput, { color: T.textPrimary }]}
-              placeholder="Search contacts..."
+              style={[S.searchInput, { color: T.textPrimary }]}
+              placeholder="Search calls..."
               placeholderTextColor={T.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -118,172 +163,191 @@ export default function HomeScreen() {
               onPress={() => { setShowSearch(false); setSearchQuery(''); }}
               hitSlop={HIT_SLOP}
             >
-              <Text style={[styles.cancelSearch, { color: T.blue }]}>Cancel</Text>
+              <Text style={[S.cancelBtn, { color: T.blue }]}>Cancel</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <View style={[styles.capsuleSearch, { backgroundColor: T.searchBg, borderColor: T.divider }]}>
-            <TouchableOpacity
-              onPress={() => setShowSearch(true)}
-              style={styles.searchIconBtn}
-              hitSlop={HIT_SLOP}
-            >
-              <Text style={[styles.searchBarIcon, { color: T.textMuted }]}>🔍</Text>
+          <View style={[S.capsule, { backgroundColor: T.searchBg, borderColor: T.divider }]}>
+            <TouchableOpacity onPress={() => setShowSearch(true)} style={S.capsuleLeft} hitSlop={HIT_SLOP}>
+              <Text style={[S.capsuleSearchIcon, { color: T.textMuted }]}>🔍</Text>
             </TouchableOpacity>
-            <Text style={[styles.capsuleTitle, { color: T.textSecondary }]}>Chai</Text>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Settings')}
-              style={styles.hamburgerBtn}
-              hitSlop={HIT_SLOP}
-            >
-              <View style={[styles.hamburgerLine, { backgroundColor: T.textSecondary }]} />
-              <View style={[styles.hamburgerLine, { backgroundColor: T.textSecondary, width: rs(14) }]} />
-              <View style={[styles.hamburgerLine, { backgroundColor: T.textSecondary }]} />
+            <Text style={[S.capsuleLabel, { color: T.textSecondary }]}>Chai</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={S.capsuleRight} hitSlop={HIT_SLOP}>
+              <View style={[S.menuLine, { backgroundColor: T.textSecondary }]} />
+              <View style={[S.menuLine, S.menuLineMid, { backgroundColor: T.textSecondary }]} />
+              <View style={[S.menuLine, { backgroundColor: T.textSecondary }]} />
             </TouchableOpacity>
           </View>
         )}
       </View>
 
       <ScrollView
-        style={styles.scroll}
+        style={S.scroll}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={S.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={T.answerGreen}
+            colors={[T.answerGreen]}
+          />
+        }
       >
-        {/* Quick Dial — only show when not searching */}
+        {/* ── Quick Dial ── */}
         {!searchQuery && (
-          <View style={[styles.section, { backgroundColor: T.navBg }]}>
-            <View style={styles.sectionHeader}>
-              <Text style={[styles.sectionTitle, { color: T.textPrimary }]}>Quick Dial</Text>
+          <View style={S.section}>
+            <View style={S.sectionHeader}>
+              <Text style={[S.sectionTitle, { color: T.textPrimary }]}>Quick Dial</Text>
               <TouchableOpacity hitSlop={HIT_SLOP}>
-                <Text style={[styles.seeAll, { color: T.textSecondary }]}>See all</Text>
+                <Text style={[S.sectionLink, { color: T.answerGreen }]}>See all</Text>
               </TouchableOpacity>
             </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.favRow}
+              contentContainerStyle={S.quickDialRow}
               decelerationRate="fast"
             >
-              {FAVORITES.map(fav => (
+              {QUICK_DIAL.map(contact => (
                 <TouchableOpacity
-                  key={fav.key}
-                  style={styles.favItem}
+                  key={contact.key}
+                  style={S.qdItem}
                   onPress={() => navigation.navigate('Setup')}
-                  activeOpacity={0.7}
+                  activeOpacity={0.75}
                 >
-                  <View style={styles.favAvatarWrapper}>
-                    <View style={[styles.favAvatar, { backgroundColor: fav.color }]}>
-                      <Text style={styles.favAvatarText}>{fav.name.charAt(0)}</Text>
-                    </View>
-                    <View style={[styles.onlineDot, { borderColor: T.navBg, backgroundColor: T.answerGreen }]} />
+                  <View style={[S.qdAvatar, { backgroundColor: contact.color, ...SHADOW.md, shadowColor: contact.color }]}>
+                    <Text style={S.qdEmoji}>{contact.emoji}</Text>
+                    <View style={[S.onlineDot, { borderColor: T.navBg, backgroundColor: T.answerGreen }]} />
                   </View>
-                  <Text style={[styles.favName, { color: T.textSecondary }]} numberOfLines={1}>
-                    {fav.name}
+                  <Text style={[S.qdName, { color: T.textSecondary }]} numberOfLines={1}>
+                    {contact.name}
                   </Text>
                 </TouchableOpacity>
               ))}
+              <TouchableOpacity
+                style={S.qdItem}
+                onPress={() => navigation.navigate('ContactSetup')}
+                activeOpacity={0.75}
+              >
+                <View style={[S.qdAddBtn, { backgroundColor: T.surface, borderColor: T.divider }]}>
+                  <Text style={[S.qdAddIcon, { color: T.answerGreen }]}>＋</Text>
+                </View>
+                <Text style={[S.qdName, { color: T.textMuted }]}>Add</Text>
+              </TouchableOpacity>
             </ScrollView>
           </View>
         )}
 
-        <View style={[styles.sectionDivider, { backgroundColor: T.bg }]} />
+        {!searchQuery && <View style={[S.divider, { backgroundColor: T.bg }]} />}
 
-        {/* Call History */}
-        <View style={[styles.section, { backgroundColor: T.navBg }]}>
+        {/* ── Call History ── */}
+        <View style={[S.historySection, { backgroundColor: T.navBg }]}>
+          {!searchQuery && (
+            <View style={S.sectionHeader}>
+              <Text style={[S.sectionTitle, { color: T.textPrimary }]}>Recent</Text>
+            </View>
+          )}
+
           {filteredCalls.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyIcon}>📞</Text>
-              <Text style={[styles.emptyTitle, { color: T.textPrimary }]}>No calls found</Text>
-              <Text style={[styles.emptySubtitle, { color: T.textMuted }]}>
-                {searchQuery ? `No results for "${searchQuery}"` : 'Your call history will appear here'}
+            <View style={S.emptyState}>
+              <View style={[S.emptyIconBox, { backgroundColor: T.surface }]}>
+                <Text style={S.emptyEmoji}>📞</Text>
+              </View>
+              <Text style={[S.emptyTitle, { color: T.textPrimary }]}>
+                {searchQuery ? 'No results found' : 'No calls yet'}
               </Text>
+              <Text style={[S.emptySub, { color: T.textMuted }]}>
+                {searchQuery ? `No calls matching "${searchQuery}"` : 'Your call history will appear here'}
+              </Text>
+              {!searchQuery && (
+                <TouchableOpacity
+                  style={[S.emptyBtn, { backgroundColor: T.answerGreen }]}
+                  onPress={() => navigation.navigate('Setup')}
+                  activeOpacity={0.85}
+                >
+                  <Text style={S.emptyBtnText}>Start a call</Text>
+                </TouchableOpacity>
+              )}
             </View>
           ) : (
-            groups.map(group => (
+            groups.map((group, groupIndex) => (
               <View key={group}>
-                <View style={[styles.groupHeader, { backgroundColor: T.bg }]}>
-                  <Text style={[styles.groupLabel, { color: T.textMuted }]}>
-                    {group.toUpperCase()}
-                  </Text>
+                <View style={[S.groupHeader, { backgroundColor: T.bg }]}>
+                  <Text style={[S.groupLabel, { color: T.textMuted }]}>{group.toUpperCase()}</Text>
                 </View>
-                {filteredCalls.filter(c => c.group === group).map((item, index, arr) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[
-                      styles.callRow,
-                      { borderBottomColor: T.divider },
-                      index === arr.length - 1 && { borderBottomWidth: 0 },
-                    ]}
-                    onPress={() => navigation.navigate('Setup')}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.callAvatar, { backgroundColor: item.color }]}>
-                      <Text style={styles.callAvatarText}>{item.initials}</Text>
-                    </View>
-                    <View style={styles.callInfo}>
-                      <Text
-                        style={[styles.callName, { color: item.type === 'missed' ? T.endRed : T.textPrimary }]}
-                        numberOfLines={1}
-                      >
-                        {item.name}
-                      </Text>
-                      <View style={styles.callSubRow}>
-                        <Text style={{ color: callTypeColor(item.type), fontSize: FONT.sm }}>
-                          {callTypeIcon(item.type)}{' '}
-                        </Text>
-                        <Text
-                          style={[styles.callSub, { color: item.type === 'missed' ? T.endRed : T.textSecondary }]}
-                          numberOfLines={1}
-                        >
-                          {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
-                          {item.dur ? ` · ${item.dur}` : ''}
-                        </Text>
+                {filteredCalls.filter(c => c.group === group).map((item, index, arr) => {
+                  const isMissed = item.type === 'missed';
+                  const isLast = index === arr.length - 1 && groupIndex === groups.length - 1;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[S.callRow, !isLast && { borderBottomWidth: 1, borderBottomColor: T.divider }]}
+                      onPress={() => navigation.navigate('Setup')}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[S.callAvatar, { backgroundColor: item.color }]}>
+                        <Text style={S.callAvatarText}>{item.initials}</Text>
                       </View>
-                    </View>
-                    <View style={styles.callRight}>
-                      <Text style={[styles.callTime, { color: T.textMuted }]}>{item.time}</Text>
-                      <TouchableOpacity
-                        style={[styles.callBtn, { backgroundColor: T.answerGreen + '18' }]}
-                        onPress={() => navigation.navigate('Setup')}
-                        activeOpacity={0.7}
-                        hitSlop={HIT_SLOP}
-                      >
-                        <Text style={styles.callBtnIcon}>📞</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </TouchableOpacity>
-                ))}
+                      <View style={S.callInfo}>
+                        <Text style={[S.callName, { color: isMissed ? T.endRed : T.textPrimary }]} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <View style={S.callMeta}>
+                          <Text style={[S.callTypeIcon, { color: getCallColor(item.type) }]}>
+                            {getCallIcon(item.type)}
+                          </Text>
+                          <Text style={[S.callType, { color: isMissed ? T.endRed : T.textMuted }]} numberOfLines={1}>
+                            {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
+                            {item.dur ? ` · ${item.dur}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={S.callRight}>
+                        <Text style={[S.callTime, { color: T.textMuted }]}>{item.time}</Text>
+                        <TouchableOpacity
+                          style={[S.callBtn, { backgroundColor: T.answerGreen + '15' }]}
+                          onPress={() => navigation.navigate('Setup')}
+                          activeOpacity={0.7}
+                          hitSlop={HIT_SLOP}
+                        >
+                          <Text style={[S.callBtnIcon, { color: T.answerGreen }]}>📞</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             ))
           )}
         </View>
 
-        {/* Bottom padding for FAB */}
-        <View style={styles.fabSpacer} />
+        <View style={S.fabSpace} />
       </ScrollView>
 
-      {/* FAB */}
+      {/* ── FAB ── */}
       <TouchableOpacity
-        style={[styles.fab, { backgroundColor: T.answerGreen, shadowColor: T.answerGreen }]}
+        style={[S.fab, { backgroundColor: T.answerGreen, ...SHADOW.colored(T.answerGreen) }]}
         onPress={() => navigation.navigate('DialPad')}
         activeOpacity={0.85}
       >
-        <Text style={styles.fabIcon}>＋</Text>
+        <Text style={S.fabIcon}>＋</Text>
       </TouchableOpacity>
 
-      {/* Bottom Nav */}
-      <SafeAreaView edges={['bottom']} style={[styles.bottomNavWrapper, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-        <View style={styles.bottomNav}>
-          <TouchableOpacity style={styles.navItem}>
-            <Text style={styles.navIcon}>🏠</Text>
-            <Text style={[styles.navLabel, { color: T.navActive }]}>Home</Text>
+      {/* ── Bottom Nav ── */}
+      <SafeAreaView edges={['bottom']} style={[S.navWrapper, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+        <View style={S.nav}>
+          <TouchableOpacity style={S.navItem}>
+            <View style={[S.navPill, { backgroundColor: T.answerGreen + '18' }]}>
+              <Text style={S.navIcon}>🏠</Text>
+            </View>
+            <Text style={[S.navLabel, { color: T.answerGreen }]}>Home</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={() => navigation.navigate('Contacts')}
-          >
-            <Text style={styles.navIcon}>👥</Text>
-            <Text style={[styles.navLabel, { color: T.navInactive }]}>Contacts</Text>
+          <TouchableOpacity style={S.navItem} onPress={() => navigation.navigate('Contacts')}>
+            <View style={S.navPill}>
+              <Text style={S.navIcon}>👥</Text>
+            </View>
+            <Text style={[S.navLabel, { color: T.navInactive }]}>Contacts</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -291,154 +355,72 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: { flex: 1 },
-  appBar: {
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.sm,
-    paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-    gap: SPACING.md,
-  },
-  greetingRow: { flexDirection: 'row', alignItems: 'center' },
-  greetingText: { flex: 1 },
-  greetingSub: { fontSize: FONT.sm },
-  greetingName: { fontSize: FONT.xxl, fontWeight: '600', letterSpacing: -0.3 },
-  capsuleSearch: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: rs(10),
-    gap: SPACING.sm,
-    minHeight: TOUCH.sm,
-  },
-  searchIconBtn: { padding: rs(2) },
-  searchBarIcon: { fontSize: FONT.md },
-  capsuleTitle: {
-    flex: 1,
-    fontSize: FONT.md,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  hamburgerBtn: { gap: rs(4), alignItems: 'flex-end', paddingLeft: SPACING.xs },
-  hamburgerLine: { height: 2, width: rs(18), borderRadius: 2 },
-  searchActiveBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: rs(8),
-    gap: SPACING.sm,
-    minHeight: TOUCH.sm,
-  },
+  header: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.md, borderBottomWidth: 1, gap: SPACING.md },
+  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  greetingBlock: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flex: 1 },
+  greetingEmoji: { fontSize: rw(24) },
+  greetingLine: { fontSize: FONT.sm },
+  greetingName: { fontSize: FONT.xl, fontWeight: '700', letterSpacing: -0.4 },
+  userAvatar: { width: rw(40), height: rw(40), borderRadius: rw(20), alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  userAvatarText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '700' },
+  capsule: { flexDirection: 'row', alignItems: 'center', borderRadius: RADIUS.pill, borderWidth: 1, paddingVertical: rs(10), paddingHorizontal: SPACING.lg, gap: SPACING.sm, minHeight: TOUCH.sm },
+  capsuleLeft: { padding: rs(2) },
+  capsuleSearchIcon: { fontSize: FONT.md },
+  capsuleLabel: { flex: 1, fontSize: FONT.md, fontWeight: '500', textAlign: 'center' },
+  capsuleRight: { gap: rs(4), alignItems: 'flex-end', paddingLeft: SPACING.xs },
+  menuLine: { height: 2, width: rs(18), borderRadius: 2 },
+  menuLineMid: { width: rs(13) },
+  searchActive: { flexDirection: 'row', alignItems: 'center', borderRadius: RADIUS.md, borderWidth: 2, paddingHorizontal: SPACING.md, paddingVertical: rs(8), gap: SPACING.sm, minHeight: TOUCH.sm },
+  searchIcon: { fontSize: FONT.md },
   searchInput: { flex: 1, fontSize: FONT.md, padding: 0 },
-  cancelSearch: { fontSize: FONT.sm, fontWeight: '500' },
+  cancelBtn: { fontSize: FONT.sm, fontWeight: '600' },
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1 },
-  section: { paddingBottom: SPACING.xs },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.sm,
-  },
-  sectionTitle: { fontSize: FONT.sm, fontWeight: '600' },
-  seeAll: { fontSize: FONT.sm },
-  favRow: {
-    paddingHorizontal: SPACING.xl,
-    paddingBottom: SPACING.lg,
-    gap: SPACING.lg,
-  },
-  favItem: { alignItems: 'center', gap: rs(6), width: rw(56) },
-  favAvatarWrapper: { position: 'relative' },
-  favAvatar: {
-    width: rw(52),
-    height: rw(52),
-    borderRadius: rw(26),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  favAvatarText: { color: '#FFF', fontSize: FONT.lg, fontWeight: '600' },
-  onlineDot: {
-    position: 'absolute',
-    bottom: 1,
-    right: 1,
-    width: rs(12),
-    height: rs(12),
-    borderRadius: rs(6),
-    borderWidth: 2,
-  },
-  favName: { fontSize: FONT.xs, textAlign: 'center', width: '100%' },
-  sectionDivider: { height: SPACING.sm },
-  groupHeader: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm },
-  groupLabel: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 0.6 },
-  callRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-    gap: SPACING.md,
-  },
-  callAvatar: {
-    width: rw(44),
-    height: rw(44),
-    borderRadius: rw(22),
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  callAvatarText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
-  callInfo: { flex: 1, minWidth: 0 },
-  callName: { fontSize: FONT.md, fontWeight: '500', marginBottom: rs(3) },
-  callSubRow: { flexDirection: 'row', alignItems: 'center' },
-  callSub: { fontSize: FONT.sm, flexShrink: 1 },
+  section: { paddingBottom: SPACING.sm },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg, paddingBottom: SPACING.md },
+  sectionTitle: { fontSize: FONT.md, fontWeight: '700', letterSpacing: -0.2 },
+  sectionLink: { fontSize: FONT.sm, fontWeight: '600' },
+  divider: { height: SPACING.sm },
+  quickDialRow: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md, gap: SPACING.xl },
+  qdItem: { alignItems: 'center', gap: rs(7), width: rw(58) },
+  qdAvatar: { width: rw(54), height: rw(54), borderRadius: rw(27), alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  qdEmoji: { fontSize: rw(24) },
+  onlineDot: { position: 'absolute', bottom: 1, right: 1, width: rs(13), height: rs(13), borderRadius: rs(7), borderWidth: 2 },
+  qdAddBtn: { width: rw(54), height: rw(54), borderRadius: rw(27), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed' },
+  qdAddIcon: { fontSize: FONT.xxl, fontWeight: '300' },
+  qdName: { fontSize: FONT.xs, fontWeight: '500', textAlign: 'center', width: '100%' },
+  historySection: {},
+  groupHeader: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: rs(6) },
+  groupLabel: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.8 },
+  callRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, gap: SPACING.md, minHeight: TOUCH.lg },
+  callAvatar: { width: rw(46), height: rw(46), borderRadius: rw(23), alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  callAvatarText: { color: '#FFF', fontSize: FONT.md, fontWeight: '700', letterSpacing: 0.4 },
+  callInfo: { flex: 1, minWidth: 0, gap: rs(3) },
+  callName: { fontSize: FONT.md, fontWeight: '600' },
+  callMeta: { flexDirection: 'row', alignItems: 'center', gap: rs(3) },
+  callTypeIcon: { fontSize: FONT.sm, fontWeight: '700' },
+  callType: { fontSize: FONT.sm, flexShrink: 1 },
   callRight: { alignItems: 'flex-end', gap: rs(6), flexShrink: 0 },
   callTime: { fontSize: FONT.xs },
-  callBtn: {
-    width: rw(32),
-    height: rw(32),
-    borderRadius: rw(16),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  callBtn: { width: rw(34), height: rw(34), borderRadius: rw(17), alignItems: 'center', justifyContent: 'center' },
   callBtnIcon: { fontSize: FONT.sm },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: SPACING.xxxl * 2,
-    gap: SPACING.sm,
-  },
-  emptyIcon: { fontSize: rw(40) },
-  emptyTitle: { fontSize: FONT.lg, fontWeight: '500' },
-  emptySubtitle: { fontSize: FONT.sm, textAlign: 'center', paddingHorizontal: SPACING.xl },
-  fabSpacer: { height: rw(80) },
-  fab: {
-    position: 'absolute',
-    right: SPACING.xl,
-    bottom: rw(72),
-    width: rw(54),
-    height: rw(54),
-    borderRadius: rw(27),
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-  },
+  emptyState: { alignItems: 'center', paddingVertical: SPACING.xxxl * 2, paddingHorizontal: SPACING.xxxl, gap: SPACING.md },
+  emptyIconBox: { width: rw(72), height: rw(72), borderRadius: rw(36), alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm },
+  emptyEmoji: { fontSize: rw(32) },
+  emptyTitle: { fontSize: FONT.lg, fontWeight: '600', letterSpacing: -0.2 },
+  emptySub: { fontSize: FONT.sm, textAlign: 'center', lineHeight: rs(20) },
+  emptyBtn: { marginTop: SPACING.sm, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderRadius: RADIUS.pill },
+  emptyBtnText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '600' },
+  fabSpace: { height: rw(90) },
+  fab: { position: 'absolute', right: SPACING.xl, bottom: rw(74), width: rw(56), height:
+  rw(56), borderRadius: rw(28), alignItems: 'center', justifyContent: 'center' },
   fabIcon: { color: '#FFF', fontSize: FONT.xxl, fontWeight: '300' },
-  bottomNavWrapper: { borderTopWidth: 1 },
-  bottomNav: {
-    flexDirection: 'row',
-    paddingTop: SPACING.sm,
-    paddingBottom: SPACING.xs,
-  },
-  navItem: { flex: 1, alignItems: 'center', paddingVertical: rs(4), gap: rs(2) },
-  navIcon: { fontSize: FONT.xxl },
-  navLabel: { fontSize: FONT.xs, fontWeight: '500' },
+  navWrapper: { borderTopWidth: 1 },
+  nav: { flexDirection: 'row', paddingTop: SPACING.sm, paddingBottom: rs(4) },
+  navItem: { flex: 1, alignItems: 'center', gap: rs(3) },
+  navPill: { paddingHorizontal: SPACING.lg, paddingVertical: rs(5), borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+  navIcon: { fontSize: FONT.xl },
+  navLabel: { fontSize: FONT.xs, fontWeight: '600' },
 });
