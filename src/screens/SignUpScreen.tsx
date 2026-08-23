@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  View, Text, TouchableOpacity, StyleSheet,
   StatusBar, KeyboardAvoidingView, Platform,
-  ScrollView, ActivityIndicator, Alert,
+  ScrollView, TextInput as RNTextInput, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -11,234 +11,255 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { signUp } from '../services/supabase';
 import { performGoogleSignIn } from '../services/googleAuth';
 import { useTheme } from '../constants/theme';
-import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP } from '../constants/responsive';
+import { Button, Input } from '../components/ui';
+import { SPACING, FONT, RADIUS, HIT_SLOP, rs } from '../constants/responsive';
 
 type SignUpNav = NativeStackNavigationProp<RootStackParamList, 'SignUp'>;
+
+function validate(name: string, email: string, password: string, confirm: string) {
+  const e: Record<string, string> = {};
+  if (!name.trim() || name.trim().length < 2)
+    e.name = 'Name must be at least 2 characters';
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    e.email = 'Enter a valid email address';
+  if (!password || password.length < 8)
+    e.password = 'Password must be at least 8 characters';
+  if (password && !/(?=.*[A-Za-z])(?=.*\d)/.test(password))
+    e.password = 'Password must contain letters and numbers';
+  if (confirm !== password)
+    e.confirm = 'Passwords do not match';
+  return e;
+}
+
+function PasswordStrength({ password }: { password: string }) {
+  const T = useTheme();
+  if (!password) return null;
+
+  const hasLength = password.length >= 8;
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumber = /\d/.test(password);
+  const hasSpecial = /[^A-Za-z0-9]/.test(password);
+  const score = [hasLength, hasLetter, hasNumber, hasSpecial].filter(Boolean).length;
+
+  const colors = ['#EF4444', '#F97316', '#EAB308', '#22C55E'];
+  const labels = ['Weak', 'Fair', 'Good', 'Strong'];
+  const color = colors[score - 1] || T.divider;
+  const label = labels[score - 1] || '';
+
+  return (
+    <View style={ps.wrapper}>
+      <View style={ps.bars}>
+        {[1, 2, 3, 4].map(i => (
+          <View
+            key={i}
+            style={[ps.bar, { backgroundColor: i <= score ? color : T.divider }]}
+          />
+        ))}
+      </View>
+      {label ? <Text style={[ps.label, { color }]}>{label}</Text> : null}
+    </View>
+  );
+}
+
+const ps = StyleSheet.create({
+  wrapper: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  bars: { flexDirection: 'row', gap: 4, flex: 1 },
+  bar: { flex: 1, height: 3, borderRadius: 2 },
+  label: { fontSize: 11, fontWeight: '600', minWidth: 40 },
+});
 
 export default function SignUpScreen() {
   const navigation = useNavigation<SignUpNav>();
   const T = useTheme();
 
+  const emailRef = useRef<RNTextInput>(null);
+  const passwordRef = useRef<RNTextInput>(null);
+  const confirmRef = useRef<RNTextInput>(null);
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [showPwd, setShowPwd] = useState(false);
-  const [showConf, setShowConf] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [apiError, setApiError] = useState('');
 
-  const validate = () => {
-    const e: Record<string, string> = {};
-    if (!name.trim() || name.trim().length < 2) e.name = 'Name must be at least 2 characters';
-    if (!email || !/\S+@\S+\.\S+/.test(email)) e.email = 'Enter a valid email address';
-    if (!password || password.length < 8) e.password = 'Password must be at least 8 characters';
-    if (confirm !== password) e.confirm = 'Passwords do not match';
-    return e;
+  const shakeAnim = useRef(new Animated.Value(0)).current;
+
+  const shake = () => {
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: 8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
+    ]).start();
   };
 
-  const handleGoogleSignIn = async () => {
-    setGoogleLoading(true);
-    try {
-      const success = await performGoogleSignIn();
-      if (success) navigation.replace('Home');
-    } catch (err: any) {
-      Alert.alert('Google Sign-In Failed', err.message || 'Please try again.');
-    } finally {
-      setGoogleLoading(false);
-    }
+  const clearError = (field: string) => {
+    setErrors(p => { const n = { ...p }; delete n[field]; return n; });
+    setApiError('');
   };
 
   const handleSignUp = async () => {
-    const e = validate();
-    if (Object.keys(e).length) { setErrors(e); return; }
+    setApiError('');
+    const errs = validate(name, email, password, confirm);
+    if (Object.keys(errs).length) { setErrors(errs); shake(); return; }
     setErrors({});
     setLoading(true);
     try {
-      await signUp(email.trim(), password, name.trim());
-      Alert.alert(
-        '✅ Account Created!',
-        'Please check your email to verify your account, then sign in.',
-        [{ text: 'OK', onPress: () => navigation.navigate('Login') }]
-      );
+      await signUp(email.trim().toLowerCase(), password, name.trim());
+      navigation.navigate('Login');
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Something went wrong.');
+      const msg = err.message?.includes('already')
+        ? 'An account with this email already exists'
+        : err.message || 'Sign up failed. Please try again.';
+      setApiError(msg);
+      shake();
     } finally {
       setLoading(false);
     }
   };
 
-  const InputField = ({
-    label, value, onChange, secure, show, onToggle,
-    error, keyboardType, capitalize, returnKey, onSubmit,
-  }: any) => (
-    <View>
-      <View style={[
-        styles.inputBox,
-        { backgroundColor: T.surface, borderColor: error ? T.endRed : T.divider },
-      ]}>
-        <TextInput
-          style={[styles.input, { color: T.textPrimary }]}
-          placeholder={label}
-          placeholderTextColor={T.textMuted}
-          value={value}
-          onChangeText={onChange}
-          secureTextEntry={secure && !show}
-          keyboardType={keyboardType || 'default'}
-          autoCapitalize={capitalize || 'none'}
-          autoCorrect={false}
-          returnKeyType={returnKey || 'next'}
-          onSubmitEditing={onSubmit}
-        />
-        {secure && (
-          <TouchableOpacity
-            onPress={onToggle}
-            style={styles.eyeBtn}
-            hitSlop={HIT_SLOP}
-          >
-            <Text style={styles.eyeIcon}>{show ? '🙈' : '👁️'}</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      {error ? (
-        <Text style={[styles.errorText, { color: T.endRed }]}>{error}</Text>
-      ) : null}
-    </View>
-  );
+  const handleGoogleSignIn = async () => {
+    setApiError('');
+    setGoogleLoading(true);
+    try {
+      const success = await performGoogleSignIn();
+      if (success) navigation.replace('Home');
+    } catch (err: any) {
+      setApiError(err.message || 'Google sign-in failed.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+    <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle={T.isDark ? 'light-content' : 'dark-content'} backgroundColor={T.bg} />
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.bg }]}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backBtn}
-          hitSlop={HIT_SLOP}
-        >
-          <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
+      <View style={[S.header, { borderBottomColor: T.divider }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
+          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Create Account</Text>
-        <View style={styles.headerRight} />
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Create Account</Text>
+        <View style={S.backBtn} />
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.flex}
-      >
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={S.flex}>
         <ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={S.scroll}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <View style={styles.form}>
-            <InputField
-              label="Full name"
+          {/* API Error Banner */}
+          {apiError ? (
+            <View style={[S.errorBanner, { backgroundColor: T.endRed + '15', borderColor: T.endRed + '40' }]}>
+              <Text style={S.errorIcon}>⚠️</Text>
+              <Text style={[S.errorText, { color: T.endRed }]}>{apiError}</Text>
+            </View>
+          ) : null}
+
+          <Animated.View style={[S.form, { transform: [{ translateX: shakeAnim }] }]}>
+            <Input
               value={name}
-              onChange={(v: string) => { setName(v); setErrors(p => ({ ...p, name: '' })); }}
+              onChangeText={v => { setName(v); clearError('name'); }}
+              placeholder="Full name"
+              autoCapitalize="words"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
               error={errors.name}
-              capitalize="words"
             />
-            <InputField
-              label="Email address"
+
+            <Input
               value={email}
-              onChange={(v: string) => { setEmail(v); setErrors(p => ({ ...p, email: '' })); }}
-              error={errors.email}
+              onChangeText={v => { setEmail(v); clearError('email'); }}
+              placeholder="Email address"
               keyboardType="email-address"
-            />
-            <InputField
-              label="Password (min 8 characters)"
-              value={password}
-              onChange={(v: string) => { setPassword(v); setErrors(p => ({ ...p, password: '' })); }}
-              error={errors.password}
-              secure
-              show={showPwd}
-              onToggle={() => setShowPwd(!showPwd)}
-            />
-            <InputField
-              label="Confirm password"
-              value={confirm}
-              onChange={(v: string) => { setConfirm(v); setErrors(p => ({ ...p, confirm: '' })); }}
-              error={errors.confirm}
-              secure
-              show={showConf}
-              onToggle={() => setShowConf(!showConf)}
-              returnKey="done"
-              onSubmit={handleSignUp}
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              error={errors.email}
             />
 
-            {/* Create Account */}
-            <TouchableOpacity
-              style={[styles.authBtn, { backgroundColor: T.answerGreen }, loading && styles.disabled]}
-              onPress={handleSignUp}
-              activeOpacity={0.85}
-              disabled={loading || googleLoading}
-            >
-              {loading
-                ? <ActivityIndicator color="#FFF" />
-                : <Text style={styles.authBtnText}>Create Account</Text>}
-            </TouchableOpacity>
-
-            {/* Divider */}
-            <View style={styles.dividerRow}>
-              <View style={[styles.dividerLine, { backgroundColor: T.divider }]} />
-              <Text style={[styles.dividerText, { color: T.textMuted }]}>or</Text>
-              <View style={[styles.dividerLine, { backgroundColor: T.divider }]} />
+            <View>
+              <Input
+                value={password}
+                onChangeText={v => { setPassword(v); clearError('password'); }}
+                placeholder="Password"
+                secure
+                returnKeyType="next"
+                onSubmitEditing={() => confirmRef.current?.focus()}
+                error={errors.password}
+              />
+              <PasswordStrength password={password} />
             </View>
 
-            {/* Google */}
-            <TouchableOpacity
-              style={[styles.googleBtn, { backgroundColor: T.surface, borderColor: T.divider }, googleLoading && styles.disabled]}
-              onPress={handleGoogleSignIn}
-              activeOpacity={0.85}
-              disabled={loading || googleLoading}
-            >
-              {googleLoading
-                ? <ActivityIndicator color={T.textPrimary} />
-                : <>
-                    <Text style={styles.googleIcon}>G</Text>
-                    <Text style={[styles.googleBtnText, { color: T.textPrimary }]}>Continue with Google</Text>
-                  </>}
-            </TouchableOpacity>
+            <Input
+              value={confirm}
+              onChangeText={v => { setConfirm(v); clearError('confirm'); }}
+              placeholder="Confirm password"
+              secure
+              returnKeyType="done"
+              onSubmitEditing={handleSignUp}
+              error={errors.confirm}
+            />
 
-            {/* Sign In */}
+            <Button
+              label="Create Account"
+              onPress={handleSignUp}
+              loading={loading}
+              disabled={loading || googleLoading}
+            />
+
+            <View style={S.divider}>
+              <View style={[S.dividerLine, { backgroundColor: T.divider }]} />
+              <Text style={[S.dividerText, { color: T.textMuted }]}>or</Text>
+              <View style={[S.dividerLine, { backgroundColor: T.divider }]} />
+            </View>
+
+            <Button
+              label="Continue with Google"
+              onPress={handleGoogleSignIn}
+              variant="outline"
+              loading={googleLoading}
+              disabled={loading || googleLoading}
+              icon="G"
+            />
+
             <TouchableOpacity
-              style={styles.signInRow}
+              style={S.signInRow}
               onPress={() => navigation.navigate('Login')}
               hitSlop={HIT_SLOP}
             >
-              <Text style={[styles.signInText, { color: T.textSecondary }]}>
-                Already have an account?{' '}
-                <Text style={{ color: T.answerGreen, fontWeight: '600' }}>Sign in</Text>
+              <Text style={[S.signInText, { color: T.textSecondary }]}>
+                Already have an account?{'  '}
+                <Text style={{ color: T.answerGreen, fontWeight: '700' }}>Sign in</Text>
               </Text>
             </TouchableOpacity>
 
-            {/* Terms */}
-            <View style={styles.termsSection}>
-              <Text style={[styles.termsText, { color: T.textMuted }]}>
-                By creating an account, you agree to our{' '}
-              </Text>
-              <View style={styles.termsLinks}>
+            <View style={S.terms}>
+              <Text style={[S.termsText, { color: T.textMuted }]}>By creating an account, you agree to our </Text>
+              <View style={S.termsLinks}>
                 <TouchableOpacity onPress={() => navigation.navigate('Terms')} hitSlop={HIT_SLOP}>
-                  <Text style={[styles.termsLink, { color: T.blue }]}>Terms of Service</Text>
+                  <Text style={[S.termsLink, { color: T.blue }]}>Terms</Text>
                 </TouchableOpacity>
-                <Text style={[styles.termsText, { color: T.textMuted }]}> and </Text>
+                <Text style={[S.termsText, { color: T.textMuted }]}> and </Text>
                 <TouchableOpacity onPress={() => navigation.navigate('Privacy')} hitSlop={HIT_SLOP}>
-                  <Text style={[styles.termsLink, { color: T.blue }]}>Privacy Policy</Text>
+                  <Text style={[S.termsLink, { color: T.blue }]}>Privacy Policy</Text>
                 </TouchableOpacity>
               </View>
             </View>
-          </View>
+          </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   header: {
@@ -248,86 +269,28 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderBottomWidth: 1,
   },
-  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
+  backBtn: { width: 40, alignItems: 'flex-start' },
   backIcon: { fontSize: FONT.xxl },
-  headerTitle: {
-    flex: 1,
-    fontSize: FONT.lg,
-    fontWeight: '600',
-    textAlign: 'center',
-    letterSpacing: -0.2,
-  },
-  headerRight: { width: TOUCH.sm },
-  scroll: {
-    flexGrow: 1,
-    padding: SPACING.xxl,
-    paddingBottom: SPACING.xxxl,
-  },
-  form: { gap: SPACING.md },
-  inputBox: {
+  headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center' },
+  scroll: { flexGrow: 1, padding: SPACING.xxl, gap: SPACING.md },
+  errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.sm,
     borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    paddingHorizontal: SPACING.lg,
-    minHeight: TOUCH.lg,
+    borderWidth: 1,
+    padding: SPACING.md,
   },
-  input: {
-    flex: 1,
-    fontSize: FONT.md,
-    paddingVertical: SPACING.md,
-  },
-  eyeBtn: { padding: SPACING.xs },
-  eyeIcon: { fontSize: FONT.lg },
-  errorText: {
-    fontSize: FONT.xs,
-    marginTop: SPACING.xs,
-    marginLeft: SPACING.xs,
-  },
-  authBtn: {
-    height: TOUCH.lg,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: SPACING.xs,
-    elevation: 4,
-  },
-  authBtnText: {
-    color: '#FFF',
-    fontSize: FONT.md,
-    fontWeight: '600',
-  },
-  disabled: { opacity: 0.65 },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-    marginVertical: SPACING.xs,
-  },
+  errorIcon: { fontSize: FONT.md },
+  errorText: { fontSize: FONT.sm, fontWeight: '500', flex: 1 },
+  form: { gap: SPACING.md },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   dividerLine: { flex: 1, height: 1 },
   dividerText: { fontSize: FONT.sm },
-  googleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: TOUCH.lg,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1.5,
-    gap: SPACING.sm,
-  },
-  googleIcon: {
-    fontSize: FONT.lg,
-    fontWeight: '700',
-    color: '#4285F4',
-  },
-  googleBtnText: {
-    fontSize: FONT.md,
-    fontWeight: '500',
-  },
   signInRow: { alignItems: 'center', paddingVertical: SPACING.xs },
   signInText: { fontSize: FONT.md, textAlign: 'center' },
-  termsSection: { alignItems: 'center', paddingTop: SPACING.md },
-  termsText: { fontSize: FONT.xs, lineHeight: FONT.lg, textAlign: 'center' },
+  terms: { alignItems: 'center', paddingTop: SPACING.sm },
+  termsText: { fontSize: FONT.xs, lineHeight: rs(20), textAlign: 'center' },
   termsLinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
-  termsLink: { fontSize: FONT.xs },
+  termsLink: { fontSize: FONT.xs, fontWeight: '600' },
 });

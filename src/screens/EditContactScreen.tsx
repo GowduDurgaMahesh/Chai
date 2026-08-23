@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, StatusBar, TextInput,
-  Alert, ActivityIndicator,
+  StyleSheet, StatusBar, Alert, ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -12,6 +12,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { cloneVoice } from '../services/elevenlabs';
 import { supabase } from '../services/supabase';
+import { Input, Chip } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type EditContactNav = NativeStackNavigationProp<RootStackParamList, 'EditContact'>;
@@ -35,6 +36,9 @@ export default function EditContactScreen() {
   const [existingVoiceId, setExistingVoiceId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const shakeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => { loadContact(); }, [contactId]);
 
@@ -57,6 +61,25 @@ export default function EditContactScreen() {
     }
   };
 
+  const shake = () => {
+    Animated.sequence([
+      Animated.timing(shakeAnim, { toValue: 8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: -6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const validate = () => {
+    const e: Record<string, string> = {};
+    if (!name.trim() || name.trim().length < 2)
+      e.name = 'Contact name must be at least 2 characters';
+    if (!selectedMood) e.mood = 'Please select a mood';
+    if (!selectedRelation) e.relation = 'Please select a relation';
+    return e;
+  };
+
   const pickVoiceFile = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -72,15 +95,14 @@ export default function EditContactScreen() {
         setVoiceFile(file);
       }
     } catch {
-      Alert.alert('Error', 'Could not pick file.');
+      Alert.alert('Error', 'Could not pick file. Please try again.');
     }
   };
 
   const handleSave = async () => {
-    if (!name.trim()) { Alert.alert('Missing', 'Please enter a contact name.'); return; }
-    if (!selectedMood) { Alert.alert('Missing', 'Please select a mood.'); return; }
-    if (!selectedRelation) { Alert.alert('Missing', 'Please select a relation.'); return; }
-
+    const errs = validate();
+    if (Object.keys(errs).length) { setErrors(errs); shake(); return; }
+    setErrors({});
     setLoading(true);
     try {
       let voiceId = existingVoiceId;
@@ -99,222 +121,221 @@ export default function EditContactScreen() {
         })
         .eq('id', contactId);
       if (error) throw error;
-      Alert.alert('✅ Contact Updated', `${name} has been updated.`, [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      Alert.alert(
+        'Contact Updated',
+        `${name} has been updated successfully.`,
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update contact.');
+      Alert.alert('Error', err.message || 'Failed to update contact. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleDelete = () => {
-    Alert.alert('Delete Contact', `Are you sure you want to delete ${name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: async () => {
-          try {
-            await supabase.from('contacts').delete().eq('id', contactId);
-            navigation.goBack();
-            navigation.goBack();
-          } catch { Alert.alert('Error', 'Could not delete contact.'); }
+    Alert.alert(
+      'Delete Contact',
+      `Are you sure you want to delete ${name}? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await supabase.from('contacts').delete().eq('id', contactId);
+              navigation.goBack();
+              navigation.goBack();
+            } catch {
+              Alert.alert('Error', 'Could not delete contact. Please try again.');
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const avatarColor = getAvatarColor(name);
 
   if (fetching) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
-        <ActivityIndicator style={styles.loader} color={T.answerGreen} size="large" />
+      <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <ActivityIndicator style={S.loader} color={T.answerGreen} size="large" />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+    <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle={T.isDark ? 'light-content' : 'dark-content'} backgroundColor={T.bg} />
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: T.divider }]}>
+      <View style={[S.header, { borderBottomColor: T.divider }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={HIT_SLOP}>
-          <Text style={[styles.backBtn, { color: T.blue }]}>← Back</Text>
+          <Text style={[S.headerLink, { color: T.blue }]}>← Back</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Edit Contact</Text>
-        <View style={styles.headerRight} />
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Edit Contact</Text>
+        <View style={{ width: 60 }} />
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={S.scroll}
         keyboardShouldPersistTaps="handled"
       >
         {/* Avatar */}
-        <View style={styles.avatarSection}>
-          <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
-            <Text style={styles.avatarText}>
-              {name ? name.charAt(0).toUpperCase() : '?'}
-            </Text>
+        <View style={S.avatarSection}>
+          <View style={[S.avatar, { backgroundColor: avatarColor }]}>
+            <Text style={S.avatarText}>{name ? name.charAt(0).toUpperCase() : '?'}</Text>
           </View>
         </View>
 
-        {/* Name */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>CONTACT NAME</Text>
-        <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
-          <TextInput
-            style={[styles.input, { color: T.textPrimary }]}
-            placeholder="Contact name..."
-            placeholderTextColor={T.textMuted}
+        <Animated.View style={[S.form, { transform: [{ translateX: shakeAnim }] }]}>
+          {/* Name */}
+          <Input
+            label="CONTACT NAME"
             value={name}
-            onChangeText={setName}
-            maxLength={40}
+            onChangeText={v => { setName(v); setErrors(p => ({ ...p, name: '' })); }}
+            placeholder="Contact name..."
+            autoCapitalize="words"
+            returnKeyType="next"
+            error={errors.name}
           />
-        </View>
 
-        {/* Phone */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>PHONE NUMBER (OPTIONAL)</Text>
-        <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
-          <TextInput
-            style={[styles.input, { color: T.textPrimary }]}
-            placeholder="For reference only"
-            placeholderTextColor={T.textMuted}
+          {/* Phone */}
+          <Input
+            label="PHONE NUMBER (OPTIONAL)"
             value={phone}
             onChangeText={setPhone}
+            placeholder="For reference only"
             keyboardType="phone-pad"
             maxLength={20}
           />
-        </View>
 
-        {/* Voice File */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>VOICE FILE</Text>
-        <Text style={[styles.labelSub, { color: T.textMuted }]}>
-          {existingVoiceId
-            ? 'Voice already cloned. Upload new file to replace.'
-            : 'Upload 30–60 sec audio for voice cloning'}
-        </Text>
-        <TouchableOpacity
-          style={[
-            styles.uploadBtn,
-            {
-              backgroundColor: T.surface,
-              borderColor: voiceFile ? T.answerGreen : existingVoiceId ? T.blue : T.divider,
-            },
-          ]}
-          onPress={pickVoiceFile}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.uploadIcon}>
-            {voiceFile ? '✅' : existingVoiceId ? '🎤' : '🎵'}
-          </Text>
-          <View style={styles.uploadInfo}>
-            <Text style={[styles.uploadTitle, { color: T.textPrimary }]} numberOfLines={1}>
-              {voiceFile ? voiceFile.name : existingVoiceId ? 'Voice cloned ✓' : 'Upload Voice File'}
+          {/* Voice File */}
+          <View>
+            <Text style={[S.fieldLabel, { color: T.textSecondary }]}>VOICE FILE</Text>
+            <Text style={[S.fieldSub, { color: T.textMuted }]}>
+              {existingVoiceId
+                ? 'Voice already cloned. Upload new file to replace.'
+                : 'Upload 30–60 sec audio for voice cloning'}
             </Text>
-            <Text style={[styles.uploadSub, { color: T.textSecondary }]}>
-              {voiceFile ? 'Tap to change' : 'MP3, M4A, WAV • Max 10MB'}
-            </Text>
+            <TouchableOpacity
+              style={[
+                S.uploadBtn,
+                {
+                  backgroundColor: T.surface,
+                  borderColor: voiceFile
+                    ? T.answerGreen
+                    : existingVoiceId ? T.blue : T.divider,
+                },
+              ]}
+              onPress={pickVoiceFile}
+              activeOpacity={0.8}
+            >
+              <View style={[S.uploadIconBox, {
+                backgroundColor: voiceFile
+                  ? T.answerGreen + '18'
+                  : existingVoiceId ? T.blue + '18' : T.surface,
+              }]}>
+                <Text style={S.uploadIcon}>
+                  {voiceFile ? '✅' : existingVoiceId ? '🎤' : '🎵'}
+                </Text>
+              </View>
+              <View style={S.uploadInfo}>
+                <Text style={[S.uploadTitle, { color: T.textPrimary }]} numberOfLines={1}>
+                  {voiceFile ? voiceFile.name : existingVoiceId ? 'Voice cloned ✓' : 'Upload Voice File'}
+                </Text>
+                <Text style={[S.uploadSub, { color: T.textSecondary }]}>
+                  {voiceFile ? 'Tap to change file' : 'MP3, M4A, WAV · Max 10MB'}
+                </Text>
+              </View>
+              <Text style={[S.uploadArrow, { color: T.textMuted }]}>›</Text>
+            </TouchableOpacity>
           </View>
-          <Text style={[styles.uploadArrow, { color: T.textMuted }]}>›</Text>
-        </TouchableOpacity>
 
-        {/* Situation */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>SITUATION</Text>
-        <View style={[styles.inputWrapper, { backgroundColor: T.surface, borderColor: T.divider }]}>
-          <TextInput
-            style={[styles.inputMulti, { color: T.textPrimary }]}
-            placeholder="Why are they calling? (max 60 chars)"
-            placeholderTextColor={T.textMuted}
+          {/* Situation */}
+          <Input
+            label="SITUATION"
             value={situation}
             onChangeText={t => setSituation(t.slice(0, 60))}
+            placeholder="Why are they calling? (max 60 chars)"
             multiline
             numberOfLines={2}
             maxLength={60}
-            textAlignVertical="top"
           />
-          <Text style={[styles.charCount, { color: T.textMuted }]}>{situation.length}/60</Text>
-        </View>
 
-        {/* Mood */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>MOOD</Text>
-        <View style={styles.chipGrid}>
-          {MOODS.map(mood => {
-            const isSelected = selectedMood === mood;
-            return (
-              <TouchableOpacity
-                key={mood}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: isSelected ? T.controlBgActive : T.surface,
-                    borderColor: isSelected ? T.blue : T.divider,
-                  },
-                ]}
-                onPress={() => setSelectedMood(mood)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.chipText, { color: isSelected ? T.blue : T.textPrimary }]}>
-                  {mood}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+          {/* Mood */}
+          <View>
+            <Text style={[S.fieldLabel, { color: T.textSecondary }]}>MOOD</Text>
+            {errors.mood ? (
+              <Text style={[S.errorText, { color: T.endRed }]}>{errors.mood}</Text>
+            ) : null}
+            <View style={S.chipGrid}>
+              {MOODS.map(mood => (
+                <Chip
+                  key={mood}
+                  label={mood}
+                  selected={selectedMood === mood}
+                  onPress={() => {
+                    setSelectedMood(mood);
+                    setErrors(p => ({ ...p, mood: '' }));
+                  }}
+                />
+              ))}
+            </View>
+          </View>
 
-        {/* Relation */}
-        <Text style={[styles.label, { color: T.textSecondary }]}>RELATION</Text>
-        <View style={styles.chipGrid}>
-          {RELATIONS.map(rel => {
-            const isSelected = selectedRelation === rel;
-            return (
-              <TouchableOpacity
-                key={rel}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: isSelected ? T.controlBgActive : T.surface,
-                    borderColor: isSelected ? T.blue : T.divider,
-                  },
-                ]}
-                onPress={() => setSelectedRelation(rel)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.chipText, { color: isSelected ? T.blue : T.textPrimary }]}>
-                  {rel}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+          {/* Relation */}
+          <View>
+            <Text style={[S.fieldLabel, { color: T.textSecondary }]}>RELATION</Text>
+            {errors.relation ? (
+              <Text style={[S.errorText, { color: T.endRed }]}>{errors.relation}</Text>
+            ) : null}
+            <View style={S.chipGrid}>
+              {RELATIONS.map(rel => (
+                <Chip
+                  key={rel}
+                  label={rel}
+                  selected={selectedRelation === rel}
+                  onPress={() => {
+                    setSelectedRelation(rel);
+                    setErrors(p => ({ ...p, relation: '' }));
+                  }}
+                />
+              ))}
+            </View>
+          </View>
 
-        {/* Delete */}
-        <View style={styles.deleteSection}>
-          <TouchableOpacity
-            style={[styles.deleteBtn, { borderColor: T.endRed }]}
-            onPress={handleDelete}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.deleteBtnText, { color: T.endRed }]}>🗑️ Delete Contact</Text>
-          </TouchableOpacity>
-        </View>
+          {/* Delete */}
+          <View style={S.deleteSection}>
+            <TouchableOpacity
+              style={[S.deleteBtn, { borderColor: T.endRed }]}
+              onPress={handleDelete}
+              activeOpacity={0.8}
+            >
+              <Text style={[S.deleteBtnText, { color: T.endRed }]}>
+                Delete Contact
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
 
-        <View style={styles.bottomSpacer} />
+        <View style={S.bottomSpacer} />
       </ScrollView>
 
       {/* Bottom buttons */}
-      <View style={[styles.bottomBar, { backgroundColor: T.bg, borderTopColor: T.divider }]}>
+      <View style={[S.bottomBar, { backgroundColor: T.bg, borderTopColor: T.divider }]}>
         <TouchableOpacity
-          style={[styles.cancelBtn, { borderColor: T.divider }]}
+          style={[S.cancelBtn, { borderColor: T.divider }]}
           onPress={() => navigation.goBack()}
           activeOpacity={0.8}
         >
-          <Text style={[styles.cancelText, { color: T.textSecondary }]}>Cancel</Text>
+          <Text style={[S.cancelText, { color: T.textSecondary }]}>Cancel</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.submitBtn, { backgroundColor: T.answerGreen }, loading && styles.disabled]}
+          style={[S.submitBtn, { backgroundColor: T.answerGreen }, loading && S.disabled]}
           onPress={handleSave}
           activeOpacity={0.85}
           disabled={loading}
@@ -322,7 +343,7 @@ export default function EditContactScreen() {
           {loading ? (
             <ActivityIndicator color="#FFF" />
           ) : (
-            <Text style={styles.submitText}>
+            <Text style={S.submitText}>
               {voiceFile ? 'Save & Clone Voice' : 'Save Changes'}
             </Text>
           )}
@@ -332,7 +353,7 @@ export default function EditContactScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: { flex: 1 },
   loader: { flex: 1 },
   header: {
@@ -343,13 +364,9 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderBottomWidth: 1,
   },
-  backBtn: { fontSize: FONT.md, fontWeight: '500' },
+  headerLink: { fontSize: FONT.md, fontWeight: '500' },
   headerTitle: { fontSize: FONT.lg, fontWeight: '600' },
-  headerRight: { width: rw(60) },
-  scrollContent: {
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.sm,
-  },
+  scroll: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.sm },
   avatarSection: { alignItems: 'center', paddingVertical: SPACING.xl },
   avatar: {
     width: rw(80),
@@ -360,56 +377,39 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   avatarText: { color: '#FFF', fontSize: FONT.xxxl, fontWeight: '300' },
-  label: {
+  form: { gap: SPACING.lg },
+  fieldLabel: {
     fontSize: FONT.xs,
     fontWeight: '600',
     letterSpacing: 1.2,
-    marginTop: SPACING.xl,
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.xs,
   },
-  labelSub: { fontSize: FONT.xs, marginBottom: SPACING.sm, lineHeight: rs(18) },
-  inputWrapper: {
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: rs(4),
-  },
-  input: {
-    fontSize: FONT.md,
-    paddingVertical: SPACING.md,
-    minHeight: TOUCH.md,
-  },
-  inputMulti: {
-    fontSize: FONT.md,
-    paddingVertical: SPACING.md,
-    minHeight: rw(70),
-  },
-  charCount: { fontSize: FONT.xs, textAlign: 'right', paddingBottom: SPACING.sm },
+  fieldSub: { fontSize: FONT.xs, marginBottom: SPACING.sm },
+  errorText: { fontSize: FONT.xs, marginBottom: SPACING.sm },
   uploadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADIUS.md,
     borderWidth: 1.5,
-    padding: SPACING.lg,
+    padding: SPACING.md,
     gap: SPACING.md,
     minHeight: TOUCH.lg,
   },
-  uploadIcon: { fontSize: rw(28) },
+  uploadIconBox: {
+    width: rw(40),
+    height: rw(40),
+    borderRadius: RADIUS.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  uploadIcon: { fontSize: FONT.xl },
   uploadInfo: { flex: 1, minWidth: 0 },
   uploadTitle: { fontSize: FONT.md, fontWeight: '500' },
   uploadSub: { fontSize: FONT.xs, marginTop: rs(2) },
   uploadArrow: { fontSize: FONT.xxl, flexShrink: 0 },
-  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
-  chip: {
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    minHeight: TOUCH.sm,
-    justifyContent: 'center',
-  },
-  chipText: { fontSize: FONT.sm, fontWeight: '500' },
-  deleteSection: { marginTop: SPACING.xxxl, marginBottom: SPACING.lg },
+  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.xs },
+  deleteSection: { marginTop: SPACING.xl, paddingTop: SPACING.xl, borderTopWidth: 1, borderTopColor: 'transparent' },
   deleteBtn: {
     borderRadius: RADIUS.md,
     borderWidth: 1.5,
