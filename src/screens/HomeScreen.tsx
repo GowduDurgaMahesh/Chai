@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, StatusBar, TextInput, RefreshControl,
+  StyleSheet, StatusBar, TextInput, RefreshControl, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFabMount, useSlideUp, DUR } from '../utils/animations';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
@@ -65,6 +66,15 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Animations
+  const fab = useFabMount(400);
+  const headerAnim = useSlideUp(16, DUR.normal);
+
+  useEffect(() => {
+    fab.play();
+    headerAnim.play();
+  }, []);
 
   useEffect(() => { loadUser(); loadCalls(); }, []);
 
@@ -326,13 +336,21 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* ── FAB ── */}
-      <TouchableOpacity
-        style={[S.fab, { backgroundColor: T.answerGreen, ...SHADOW.colored(T.answerGreen) }]}
-        onPress={() => navigation.navigate('DialPad')}
-        activeOpacity={0.85}
-      >
-        <Text style={S.fabIcon}>＋</Text>
-      </TouchableOpacity>
+      <Animated.View style={[
+        S.fab,
+        {
+          transform: [{ scale: fab.scale }],
+          opacity: fab.opacity,
+        },
+      ]}>
+        <TouchableOpacity
+          style={[S.fabInner, { backgroundColor: T.answerGreen, ...SHADOW.colored(T.answerGreen) }]}
+          onPress={() => navigation.navigate('DialPad')}
+          activeOpacity={0.85}
+        >
+          <Text style={S.fabIcon}>＋</Text>
+        </TouchableOpacity>
+      </Animated.View>
 
       {/* ── Bottom Nav ── */}
       <SafeAreaView edges={['bottom']} style={[S.navWrapper, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
@@ -414,8 +432,8 @@ const S = StyleSheet.create({
   emptyBtn: { marginTop: SPACING.sm, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderRadius: RADIUS.pill },
   emptyBtnText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '600' },
   fabSpace: { height: rw(90) },
-  fab: { position: 'absolute', right: SPACING.xl, bottom: rw(74), width: rw(56), height:
-  rw(56), borderRadius: rw(28), alignItems: 'center', justifyContent: 'center' },
+  fab: { position: 'absolute', right: SPACING.xl, bottom: rw(74) },
+  fabInner: { width: rw(56), height: rw(56), borderRadius: rw(28), alignItems: 'center', justifyContent: 'center' },
   fabIcon: { color: '#FFF', fontSize: FONT.xxl, fontWeight: '300' },
   navWrapper: { borderTopWidth: 1 },
   nav: { flexDirection: 'row', paddingTop: SPACING.sm, paddingBottom: rs(4) },

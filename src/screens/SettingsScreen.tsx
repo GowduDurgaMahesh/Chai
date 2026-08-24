@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, StatusBar, Alert, Modal,
+  StyleSheet, StatusBar, Alert, Modal, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme, useThemeMode, ThemeMode } from '../constants/theme';
 import { supabase, signOut } from '../services/supabase';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
+import { useBottomSheet } from '../utils/animations';
 
 const APP_LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -30,6 +31,18 @@ const CALL_LANGUAGES = [
   { code: 'gu', label: 'Gujarati — ગુજરાતી' },
 ];
 
+type SheetType = ReturnType<typeof useBottomSheet>;
+
+interface LangModalProps {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  languages: typeof APP_LANGUAGES;
+  selected: string;
+  onSelect: (code: string) => void;
+  sheet: SheetType;
+}
+
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
@@ -41,6 +54,9 @@ export default function SettingsScreen() {
   const [callLanguage, setCallLanguage] = useState('en');
   const [showAppLangModal, setShowAppLangModal] = useState(false);
   const [showCallLangModal, setShowCallLangModal] = useState(false);
+
+  const appLangSheet = useBottomSheet(420);
+  const callLangSheet = useBottomSheet(520);
 
   useEffect(() => { loadUserData(); loadSettings(); }, []);
 
@@ -59,16 +75,26 @@ export default function SettingsScreen() {
     if (cl) setCallLanguage(cl);
   };
 
+  const openAppLang = () => {
+    setShowAppLangModal(true);
+    setTimeout(() => appLangSheet.open(), 30);
+  };
+
+  const openCallLang = () => {
+    setShowCallLangModal(true);
+    setTimeout(() => callLangSheet.open(), 30);
+  };
+
   const handleAppLanguage = async (code: string) => {
     setAppLanguage(code);
     await AsyncStorage.setItem('app_language', code);
-    setShowAppLangModal(false);
+    appLangSheet.close(() => setShowAppLangModal(false));
   };
 
   const handleCallLanguage = async (code: string) => {
     setCallLanguage(code);
     await AsyncStorage.setItem('call_language', code);
-    setShowCallLangModal(false);
+    callLangSheet.close(() => setShowCallLangModal(false));
   };
 
   const handleSignOut = () => {
@@ -92,191 +118,192 @@ export default function SettingsScreen() {
   const getLangLabel = (code: string, list: typeof APP_LANGUAGES) =>
     list.find(l => l.code === code)?.label.split(' — ')[0] || 'English';
 
-  const SettingRow = ({ icon, label, sub, onPress, danger, noArrow }: {
+  // ─── Language Modal with animated bottom sheet ──────────────────────────────
+  const LangModal = ({
+    visible, onClose, title, languages, selected, onSelect, sheet,
+  }: LangModalProps) => (
+    <Modal visible={visible} transparent animationType="none" statusBarTranslucent>
+      {/* Backdrop */}
+      <Animated.View
+        style={[S.modalOverlay, { opacity: sheet.backdropOpacity }]}
+        pointerEvents="none"
+      />
+      {/* Tap outside to close */}
+      <TouchableOpacity
+        style={StyleSheet.absoluteFill}
+        activeOpacity={1}
+        onPress={() => sheet.close(onClose)}
+      />
+      {/* Sheet */}
+      <Animated.View style={[
+        S.modalSheet,
+        { backgroundColor: T.navBg },
+        { transform: [{ translateY: sheet.translateY }] },
+      ]}>
+        <SafeAreaView edges={['bottom']}>
+          {/* Handle */}
+          <View style={S.handleWrapper}>
+            <View style={[S.handle, { backgroundColor: T.divider }]} />
+          </View>
+          {/* Title */}
+          <Text style={[S.modalTitle, { color: T.textPrimary }]}>{title}</Text>
+          {/* List */}
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            {languages.map((lang, index) => {
+              const isSelected = selected === lang.code;
+              return (
+                <TouchableOpacity
+                  key={lang.code}
+                  style={[
+                    S.langRow,
+                    {
+                      borderBottomColor: T.divider,
+                      borderBottomWidth: index === languages.length - 1 ? 0 : 1,
+                    },
+                    isSelected && { backgroundColor: T.answerGreen + '10' },
+                  ]}
+                  onPress={() => onSelect(lang.code)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[
+                    S.langLabel,
+                    { color: isSelected ? T.answerGreen : T.textPrimary },
+                    isSelected && { fontWeight: '600' },
+                  ]} numberOfLines={1}>
+                    {lang.label}
+                  </Text>
+                  {isSelected && (
+                    <Text style={[S.checkmark, { color: T.answerGreen }]}>✓</Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+            <View style={{ height: SPACING.xl }} />
+          </ScrollView>
+        </SafeAreaView>
+      </Animated.View>
+    </Modal>
+  );
+
+  // ─── Setting row ────────────────────────────────────────────────────────────
+  const SettingRow = ({
+    icon, label, sub, onPress, danger, noArrow,
+  }: {
     icon: string; label: string; sub?: string;
     onPress?: () => void; danger?: boolean; noArrow?: boolean;
   }) => (
     <TouchableOpacity
-      style={[styles.row, { borderBottomColor: T.divider }]}
+      style={[S.row, { borderBottomColor: T.divider }]}
       onPress={onPress}
       activeOpacity={0.7}
       hitSlop={HIT_SLOP}
     >
-      <View style={[styles.rowIcon, {
+      <View style={[S.rowIcon, {
         backgroundColor: danger ? T.endRed + '18' : T.answerGreen + '14',
       }]}>
-        <Text style={styles.rowIconText}>{icon}</Text>
+        <Text style={S.rowIconText}>{icon}</Text>
       </View>
-      <View style={styles.rowContent}>
-        <Text
-          style={[styles.rowLabel, { color: danger ? T.endRed : T.textPrimary }]}
-          numberOfLines={1}
-        >
+      <View style={S.rowContent}>
+        <Text style={[S.rowLabel, { color: danger ? T.endRed : T.textPrimary }]} numberOfLines={1}>
           {label}
         </Text>
-        {sub && (
-          <Text style={[styles.rowSub, { color: T.textMuted }]} numberOfLines={1}>
-            {sub}
-          </Text>
-        )}
+        {sub && <Text style={[S.rowSub, { color: T.textMuted }]} numberOfLines={1}>{sub}</Text>}
       </View>
-      {!noArrow && <Text style={[styles.rowArrow, { color: T.textMuted }]}>›</Text>}
+      {!noArrow && <Text style={[S.rowArrow, { color: T.textMuted }]}>›</Text>}
     </TouchableOpacity>
-  );
-
-  const LangModal = ({ visible, onClose, title, languages, selected, onSelect }: {
-    visible: boolean; onClose: () => void; title: string;
-    languages: typeof APP_LANGUAGES; selected: string;
-    onSelect: (code: string) => void;
-  }) => (
-    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent>
-      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
-        <SafeAreaView
-          edges={['bottom']}
-          style={[styles.modalSheet, { backgroundColor: T.navBg }]}
-        >
-          <View style={[styles.modalHandle, { backgroundColor: T.divider }]} />
-          <Text style={[styles.modalTitle, { color: T.textPrimary }]}>{title}</Text>
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {languages.map(lang => (
-              <TouchableOpacity
-                key={lang.code}
-                style={[
-                  styles.langRow,
-                  { borderBottomColor: T.divider },
-                  selected === lang.code && { backgroundColor: T.answerGreen + '10' },
-                ]}
-                onPress={() => onSelect(lang.code)}
-                activeOpacity={0.7}
-              >
-                <Text
-                  style={[styles.langLabel, {
-                    color: selected === lang.code ? T.answerGreen : T.textPrimary,
-                  }]}
-                  numberOfLines={1}
-                >
-                  {lang.label}
-                </Text>
-                {selected === lang.code && (
-                  <Text style={[styles.checkmark, { color: T.answerGreen }]}>✓</Text>
-                )}
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </SafeAreaView>
-      </TouchableOpacity>
-    </Modal>
   );
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: T.bg }]}
+      style={[S.container, { backgroundColor: T.bg }]}
       edges={['top', 'left', 'right']}
     >
-      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.bg}
+      />
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backBtn}
-          hitSlop={HIT_SLOP}
-        >
-          <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
+      <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
+          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Settings</Text>
-        <View style={styles.headerRight} />
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Settings</Text>
+        <View style={S.backBtn} />
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={S.scrollContent}>
+
         {/* Profile Card */}
-        <View style={[styles.profileCard, { backgroundColor: T.navBg }]}>
-          <View style={[styles.profileAvatar, { backgroundColor: '#4F5BD5' }]}>
-            <Text style={styles.profileInitials}>{initials}</Text>
+        <View style={[S.profileCard, { backgroundColor: T.navBg }]}>
+          <View style={[S.profileAvatar, { backgroundColor: '#4F5BD5' }]}>
+            <Text style={S.profileInitials}>{initials}</Text>
           </View>
-          <View style={styles.profileInfo}>
-            <Text style={[styles.profileName, { color: T.textPrimary }]} numberOfLines={1}>
+          <View style={S.profileInfo}>
+            <Text style={[S.profileName, { color: T.textPrimary }]} numberOfLines={1}>
               {userName}
             </Text>
-            <Text style={[styles.profileEmail, { color: T.textSecondary }]} numberOfLines={1}>
+            <Text style={[S.profileEmail, { color: T.textSecondary }]} numberOfLines={1}>
               {userEmail}
             </Text>
-            <View style={[styles.planBadge, { backgroundColor: T.blue + '18' }]}>
-              <Text style={[styles.planBadgeText, { color: T.blue }]}>FREE PLAN</Text>
+            <View style={[S.planBadge, { backgroundColor: T.blue + '18' }]}>
+              <Text style={[S.planBadgeText, { color: T.blue }]}>FREE PLAN</Text>
             </View>
           </View>
           <TouchableOpacity
-            style={[styles.editBtn, { backgroundColor: T.answerGreen + '14' }]}
+            style={[S.editBtn, { backgroundColor: T.answerGreen + '14' }]}
             onPress={() => navigation.navigate('EditProfile')}
             activeOpacity={0.8}
             hitSlop={HIT_SLOP}
           >
-            <Text style={[styles.editBtnText, { color: T.answerGreen }]}>Edit</Text>
+            <Text style={[S.editBtnText, { color: T.answerGreen }]}>Edit</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+        <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
 
         {/* Account */}
-        <View style={[styles.section, { backgroundColor: T.navBg }]}>
-          <Text style={[styles.sectionHeader, { color: T.textMuted }]}>ACCOUNT</Text>
-          <SettingRow
-            icon="👤"
-            label="Edit Profile"
-            onPress={() => navigation.navigate('EditProfile')}
-          />
-          <SettingRow
-            icon="💳"
-            label="Subscription"
-            sub="Free Plan"
-            onPress={() => navigation.navigate('Subscription')}
-          />
+        <View style={[S.section, { backgroundColor: T.navBg }]}>
+          <Text style={[S.sectionHeader, { color: T.textMuted }]}>ACCOUNT</Text>
+          <SettingRow icon="👤" label="Edit Profile" onPress={() => navigation.navigate('EditProfile')} />
+          <SettingRow icon="💳" label="Subscription" sub="Free Plan" onPress={() => navigation.navigate('Subscription')} />
         </View>
 
-        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+        <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
 
         {/* Preferences */}
-        <View style={[styles.section, { backgroundColor: T.navBg }]}>
-          <Text style={[styles.sectionHeader, { color: T.textMuted }]}>PREFERENCES</Text>
+        <View style={[S.section, { backgroundColor: T.navBg }]}>
+          <Text style={[S.sectionHeader, { color: T.textMuted }]}>PREFERENCES</Text>
 
-          <SettingRow
-            icon="🔔"
-            label="Ringtone"
-            sub="Default"
-            onPress={() => navigation.navigate('Ringtone')}
-          />
+          <SettingRow icon="🔔" label="Ringtone" sub="Default" onPress={() => navigation.navigate('Ringtone')} />
 
           {/* Appearance */}
-          <View style={[styles.row, { borderBottomColor: T.divider }]}>
-            <View style={[styles.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
-              <Text style={styles.rowIconText}>🎨</Text>
+          <View style={[S.row, { borderBottomColor: T.divider }]}>
+            <View style={[S.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
+              <Text style={S.rowIconText}>🎨</Text>
             </View>
-            <View style={styles.rowContent}>
-              <Text style={[styles.rowLabel, { color: T.textPrimary }]}>Appearance</Text>
-              <Text style={[styles.rowSub, { color: T.textMuted }]}>
+            <View style={S.rowContent}>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>Appearance</Text>
+              <Text style={[S.rowSub, { color: T.textMuted }]}>
                 {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System Default'}
               </Text>
             </View>
-            <View style={styles.themeToggle}>
+            <View style={S.themeToggle}>
               {(['light', 'dark', 'system'] as ThemeMode[]).map(m => (
                 <TouchableOpacity
                   key={m}
                   style={[
-                    styles.themeBtn,
-                    {
-                      backgroundColor: mode === m
-                        ? T.answerGreen
-                        : T.surface,
-                    },
+                    S.themeBtn,
+                    { backgroundColor: mode === m ? T.answerGreen : T.surface },
                   ]}
                   onPress={() => setMode(m)}
                   activeOpacity={0.8}
                 >
                   <Text style={[
-                    styles.themeBtnText,
+                    S.themeBtnText,
                     { color: mode === m ? '#FFFFFF' : T.textSecondary },
                   ]}>
                     {m === 'system' ? 'Auto' : m === 'light' ? '☀️' : '🌙'}
@@ -288,68 +315,61 @@ export default function SettingsScreen() {
 
           {/* App Language */}
           <TouchableOpacity
-            style={[styles.row, { borderBottomColor: T.divider }]}
-            onPress={() => setShowAppLangModal(true)}
+            style={[S.row, { borderBottomColor: T.divider }]}
+            onPress={openAppLang}
             activeOpacity={0.7}
           >
-            <View style={[styles.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
-              <Text style={styles.rowIconText}>🌐</Text>
+            <View style={[S.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
+              <Text style={S.rowIconText}>🌐</Text>
             </View>
-            <View style={styles.rowContent}>
-              <Text style={[styles.rowLabel, { color: T.textPrimary }]}>App Language</Text>
-              <Text style={[styles.rowSub, { color: T.textMuted }]}>
+            <View style={S.rowContent}>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>App Language</Text>
+              <Text style={[S.rowSub, { color: T.textMuted }]}>
                 {getLangLabel(appLanguage, APP_LANGUAGES)}
               </Text>
             </View>
-            <Text style={[styles.rowArrow, { color: T.textMuted }]}>›</Text>
+            <Text style={[S.rowArrow, { color: T.textMuted }]}>›</Text>
           </TouchableOpacity>
 
           {/* Call Language */}
           <TouchableOpacity
-            style={[styles.row, { borderBottomColor: T.divider }]}
-            onPress={() => setShowCallLangModal(true)}
+            style={[S.row, { borderBottomColor: T.divider }]}
+            onPress={openCallLang}
             activeOpacity={0.7}
           >
-            <View style={[styles.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
-              <Text style={styles.rowIconText}>🗣️</Text>
+            <View style={[S.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
+              <Text style={S.rowIconText}>🗣️</Text>
             </View>
-            <View style={styles.rowContent}>
-              <Text style={[styles.rowLabel, { color: T.textPrimary }]}>Call Language</Text>
-              <Text style={[styles.rowSub, { color: T.textMuted }]}>
+            <View style={S.rowContent}>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>Call Language</Text>
+              <Text style={[S.rowSub, { color: T.textMuted }]}>
                 {getLangLabel(callLanguage, CALL_LANGUAGES)}
               </Text>
             </View>
-            <Text style={[styles.rowArrow, { color: T.textMuted }]}>›</Text>
+            <Text style={[S.rowArrow, { color: T.textMuted }]}>›</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+        <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
 
         {/* Legal */}
-        <View style={[styles.section, { backgroundColor: T.navBg }]}>
-          <Text style={[styles.sectionHeader, { color: T.textMuted }]}>LEGAL & SUPPORT</Text>
-          <SettingRow
-            icon="📄"
-            label="Terms of Service"
-            onPress={() => navigation.navigate('Terms')}
-          />
-          <SettingRow
-            icon="🛡️"
-            label="Privacy Policy"
-            onPress={() => navigation.navigate('Privacy')}
-          />
+        <View style={[S.section, { backgroundColor: T.navBg }]}>
+          <Text style={[S.sectionHeader, { color: T.textMuted }]}>LEGAL & SUPPORT</Text>
+          <SettingRow icon="📄" label="Terms of Service" onPress={() => navigation.navigate('Terms')} />
+          <SettingRow icon="🛡️" label="Privacy Policy" onPress={() => navigation.navigate('Privacy')} />
         </View>
 
-        <View style={[styles.dividerBlock, { backgroundColor: T.bg }]} />
+        <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
 
         {/* Sign Out */}
-        <View style={[styles.section, { backgroundColor: T.navBg }]}>
+        <View style={[S.section, { backgroundColor: T.navBg }]}>
           <SettingRow icon="🚪" label="Sign Out" onPress={handleSignOut} danger noArrow />
         </View>
 
-        <SafeAreaView edges={['bottom']} style={styles.bottomPad} />
+        <SafeAreaView edges={['bottom']} style={S.bottomPad} />
       </ScrollView>
 
+      {/* Language Modals */}
       <LangModal
         visible={showAppLangModal}
         onClose={() => setShowAppLangModal(false)}
@@ -357,6 +377,7 @@ export default function SettingsScreen() {
         languages={APP_LANGUAGES}
         selected={appLanguage}
         onSelect={handleAppLanguage}
+        sheet={appLangSheet}
       />
       <LangModal
         visible={showCallLangModal}
@@ -365,144 +386,73 @@ export default function SettingsScreen() {
         languages={CALL_LANGUAGES}
         selected={callLanguage}
         onSelect={handleCallLanguage}
+        sheet={callLangSheet}
       />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1 },
   backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
   backIcon: { fontSize: FONT.xxl },
-  headerTitle: {
-    flex: 1,
-    fontSize: FONT.lg,
-    fontWeight: '600',
-    textAlign: 'center',
-    letterSpacing: -0.2,
-  },
-  headerRight: { width: TOUCH.sm },
+  headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
   scrollContent: { flexGrow: 1 },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: SPACING.xl,
-    gap: SPACING.md,
-  },
-  profileAvatar: {
-    width: rw(52),
-    height: rw(52),
-    borderRadius: rw(26),
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
+  profileCard: { flexDirection: 'row', alignItems: 'center', padding: SPACING.xl, gap: SPACING.md },
+  profileAvatar: { width: rw(52), height: rw(52), borderRadius: rw(26), alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   profileInitials: { color: '#FFF', fontSize: FONT.xl, fontWeight: '700' },
   profileInfo: { flex: 1, gap: rs(3), minWidth: 0 },
   profileName: { fontSize: FONT.lg, fontWeight: '600', letterSpacing: -0.2 },
   profileEmail: { fontSize: FONT.sm },
-  planBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: rs(3),
-    borderRadius: RADIUS.sm,
-    marginTop: rs(2),
-  },
+  planBadge: { alignSelf: 'flex-start', paddingHorizontal: SPACING.sm, paddingVertical: rs(3), borderRadius: RADIUS.sm, marginTop: rs(2) },
   planBadgeText: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.5 },
-  editBtn: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: RADIUS.pill,
-    flexShrink: 0,
-  },
+  editBtn: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderRadius: RADIUS.pill, flexShrink: 0 },
   editBtnText: { fontSize: FONT.sm, fontWeight: '600' },
   dividerBlock: { height: SPACING.sm },
   section: { paddingBottom: rs(4) },
-  sectionHeader: {
-    fontSize: FONT.xs,
-    fontWeight: '600',
-    letterSpacing: 0.8,
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.md,
-    paddingBottom: rs(6),
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-    gap: SPACING.md,
-    minHeight: TOUCH.md,
-  },
-  rowIcon: {
-    width: rw(34),
-    height: rw(34),
-    borderRadius: RADIUS.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
+  sectionHeader: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 0.8, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: rs(6) },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1, gap: SPACING.md, minHeight: TOUCH.md },
+  rowIcon: { width: rw(34), height: rw(34), borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   rowIconText: { fontSize: FONT.lg },
   rowContent: { flex: 1, minWidth: 0 },
   rowLabel: { fontSize: FONT.md },
   rowSub: { fontSize: FONT.sm, marginTop: rs(1) },
   rowArrow: { fontSize: FONT.xxl, flexShrink: 0 },
+  themeToggle: { flexDirection: 'row', gap: rs(4) },
+  themeBtn: { paddingHorizontal: SPACING.sm, paddingVertical: rs(6), borderRadius: RADIUS.sm, minWidth: rs(40), alignItems: 'center' },
+  themeBtnText: { fontSize: FONT.xs, fontWeight: '600' },
+
+  // Modal
   modalOverlay: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
   },
   modalSheet: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     paddingHorizontal: SPACING.xl,
-    paddingBottom: SPACING.xl,
-    maxHeight: '70%',
+    maxHeight: '75%',
+    elevation: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
   },
-  modalHandle: {
-    width: rw(36),
-    height: rs(4),
-    borderRadius: rs(2),
-    alignSelf: 'center',
-    marginVertical: SPACING.md,
-  },
-  modalTitle: {
-    fontSize: FONT.xl,
-    fontWeight: '600',
-    marginBottom: SPACING.lg,
-    letterSpacing: -0.2,
-  },
+  handleWrapper: { alignItems: 'center', paddingVertical: SPACING.md },
+  handle: { width: rw(36), height: rs(4), borderRadius: rs(2) },
+  modalTitle: { fontSize: FONT.xl, fontWeight: '700', marginBottom: SPACING.lg, letterSpacing: -0.3 },
   langRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: SPACING.lg,
-    borderBottomWidth: 1,
     minHeight: TOUCH.md,
   },
-  themeToggle: {
-    flexDirection: 'row',
-    gap: rs(4),
-  },
-  themeBtn: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: rs(6),
-    borderRadius: RADIUS.sm,
-    minWidth: rs(40),
-    alignItems: 'center',
-  },
-  themeBtnText: {
-    fontSize: FONT.xs,
-    fontWeight: '600',
-  },
   langLabel: { flex: 1, fontSize: FONT.md },
-  checkmark: { fontSize: FONT.xl, fontWeight: '600' },
+  checkmark: { fontSize: FONT.xl, fontWeight: '700' },
   bottomPad: { height: SPACING.xl },
 });
