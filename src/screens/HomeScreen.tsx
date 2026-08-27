@@ -4,7 +4,6 @@ import {
   StyleSheet, StatusBar, TextInput, RefreshControl, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFabMount, useSlideUp, DUR } from '../utils/animations';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
@@ -13,6 +12,10 @@ import { useTheme, getAvatarColor } from '../constants/theme';
 import { PERSONAS } from '../constants/callConfig';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { SHADOW } from '../constants/design';
+import { useFabMount, useSlideUp, DUR } from '../utils/animations';
+import {
+  SkeletonCallRow, SkeletonQuickDial, OfflineState,
+} from '../components/ui';
 
 type HomeNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -66,17 +69,19 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingCalls, setLoadingCalls] = useState(true);
+  const [isOffline, setIsOffline] = useState(false);
+  const [error, setError] = useState('');
 
-  // Animations
   const fab = useFabMount(400);
   const headerAnim = useSlideUp(16, DUR.normal);
 
   useEffect(() => {
     fab.play();
     headerAnim.play();
+    loadUser();
+    loadCalls();
   }, []);
-
-  useEffect(() => { loadUser(); loadCalls(); }, []);
 
   const loadUser = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -91,6 +96,8 @@ export default function HomeScreen() {
 
   const loadCalls = async () => {
     try {
+      setError('');
+      setIsOffline(false);
       const history = await getCallHistory();
       if (history && history.length > 0) {
         const mapped = history.map((c: any, i: number) => ({
@@ -104,8 +111,20 @@ export default function HomeScreen() {
           group: 'Today',
         }));
         setCalls(mapped);
+      } else {
+        setCalls(MOCK_CALLS);
       }
-    } catch { setCalls(MOCK_CALLS); }
+    } catch (err: any) {
+      const msg = err?.message || '';
+      if (msg.includes('network') || msg.includes('fetch') || msg.includes('connect')) {
+        setIsOffline(true);
+      } else {
+        setError('Could not load call history.');
+        setCalls(MOCK_CALLS);
+      }
+    } finally {
+      setLoadingCalls(false);
+    }
   };
 
   const onRefresh = useCallback(async () => {
@@ -114,15 +133,18 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, []);
 
+  const handleRetry = async () => {
+    setLoadingCalls(true);
+    await loadCalls();
+  };
+
   const filteredCalls = searchQuery
     ? calls.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
     : calls;
 
   const groups = Array.from(new Set(filteredCalls.map(c => c.group)));
 
-  const getCallIcon = (type: string) =>
-    type === 'outgoing' ? '↗' : '↙';
-
+  const getCallIcon = (type: string) => type === 'outgoing' ? '↗' : '↙';
   const getCallColor = (type: string) =>
     type === 'missed' ? T.endRed : type === 'outgoing' ? T.answerGreen : T.textSecondary;
 
@@ -137,7 +159,11 @@ export default function HomeScreen() {
       />
 
       {/* ── Header ── */}
-      <View style={[S.header, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
+      <Animated.View style={[
+        S.header,
+        { backgroundColor: T.navBg, borderBottomColor: T.divider },
+        { opacity: headerAnim.opacity, transform: [{ translateY: headerAnim.translateY }] },
+      ]}>
         <View style={S.headerTop}>
           <View style={S.greetingBlock}>
             <Text style={S.greetingEmoji}>{getGreetingEmoji()}</Text>
@@ -189,7 +215,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         )}
-      </View>
+      </Animated.View>
 
       <ScrollView
         style={S.scroll}
@@ -213,39 +239,44 @@ export default function HomeScreen() {
                 <Text style={[S.sectionLink, { color: T.answerGreen }]}>See all</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={S.quickDialRow}
-              decelerationRate="fast"
-            >
-              {QUICK_DIAL.map(contact => (
+
+            {loadingCalls ? (
+              <SkeletonQuickDial />
+            ) : (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={S.quickDialRow}
+                decelerationRate="fast"
+              >
+                {QUICK_DIAL.map(contact => (
+                  <TouchableOpacity
+                    key={contact.key}
+                    style={S.qdItem}
+                    onPress={() => navigation.navigate('Setup')}
+                    activeOpacity={0.75}
+                  >
+                    <View style={[S.qdAvatar, { backgroundColor: contact.color, ...SHADOW.md, shadowColor: contact.color }]}>
+                      <Text style={S.qdEmoji}>{contact.emoji}</Text>
+                      <View style={[S.onlineDot, { borderColor: T.navBg, backgroundColor: T.answerGreen }]} />
+                    </View>
+                    <Text style={[S.qdName, { color: T.textSecondary }]} numberOfLines={1}>
+                      {contact.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
                 <TouchableOpacity
-                  key={contact.key}
                   style={S.qdItem}
-                  onPress={() => navigation.navigate('Setup')}
+                  onPress={() => navigation.navigate('ContactSetup')}
                   activeOpacity={0.75}
                 >
-                  <View style={[S.qdAvatar, { backgroundColor: contact.color, ...SHADOW.md, shadowColor: contact.color }]}>
-                    <Text style={S.qdEmoji}>{contact.emoji}</Text>
-                    <View style={[S.onlineDot, { borderColor: T.navBg, backgroundColor: T.answerGreen }]} />
+                  <View style={[S.qdAddBtn, { backgroundColor: T.surface, borderColor: T.divider }]}>
+                    <Text style={[S.qdAddIcon, { color: T.answerGreen }]}>＋</Text>
                   </View>
-                  <Text style={[S.qdName, { color: T.textSecondary }]} numberOfLines={1}>
-                    {contact.name}
-                  </Text>
+                  <Text style={[S.qdName, { color: T.textMuted }]}>Add</Text>
                 </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                style={S.qdItem}
-                onPress={() => navigation.navigate('ContactSetup')}
-                activeOpacity={0.75}
-              >
-                <View style={[S.qdAddBtn, { backgroundColor: T.surface, borderColor: T.divider }]}>
-                  <Text style={[S.qdAddIcon, { color: T.answerGreen }]}>＋</Text>
-                </View>
-                <Text style={[S.qdName, { color: T.textMuted }]}>Add</Text>
-              </TouchableOpacity>
-            </ScrollView>
+              </ScrollView>
+            )}
           </View>
         )}
 
@@ -256,10 +287,21 @@ export default function HomeScreen() {
           {!searchQuery && (
             <View style={S.sectionHeader}>
               <Text style={[S.sectionTitle, { color: T.textPrimary }]}>Recent</Text>
+              {error ? (
+                <TouchableOpacity onPress={handleRetry} hitSlop={HIT_SLOP}>
+                  <Text style={[S.sectionLink, { color: T.endRed }]}>Retry ↺</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           )}
 
-          {filteredCalls.length === 0 ? (
+          {isOffline ? (
+            <OfflineState onRetry={handleRetry} />
+          ) : loadingCalls ? (
+            <>
+              {[1, 2, 3, 4, 5].map(i => <SkeletonCallRow key={i} />)}
+            </>
+          ) : filteredCalls.length === 0 ? (
             <View style={S.emptyState}>
               <View style={[S.emptyIconBox, { backgroundColor: T.surface }]}>
                 <Text style={S.emptyEmoji}>📞</Text>
@@ -268,7 +310,9 @@ export default function HomeScreen() {
                 {searchQuery ? 'No results found' : 'No calls yet'}
               </Text>
               <Text style={[S.emptySub, { color: T.textMuted }]}>
-                {searchQuery ? `No calls matching "${searchQuery}"` : 'Your call history will appear here'}
+                {searchQuery
+                  ? `No calls matching "${searchQuery}"`
+                  : 'Your call history will appear here'}
               </Text>
               {!searchQuery && (
                 <TouchableOpacity
@@ -336,13 +380,7 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* ── FAB ── */}
-      <Animated.View style={[
-        S.fab,
-        {
-          transform: [{ scale: fab.scale }],
-          opacity: fab.opacity,
-        },
-      ]}>
+      <Animated.View style={[S.fab, { transform: [{ scale: fab.scale }], opacity: fab.opacity }]}>
         <TouchableOpacity
           style={[S.fabInner, { backgroundColor: T.answerGreen, ...SHADOW.colored(T.answerGreen) }]}
           onPress={() => navigation.navigate('DialPad')}
