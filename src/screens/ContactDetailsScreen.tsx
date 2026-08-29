@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
   StyleSheet, StatusBar, Alert,
@@ -9,6 +9,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { supabase } from '../services/supabase';
 import { useTheme, getAvatarColor } from '../constants/theme';
+import { SkeletonContactDetail, EmptyState } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type ContactDetailsNav = NativeStackNavigationProp<RootStackParamList, 'ContactDetails'>;
@@ -32,7 +33,10 @@ export default function ContactDetailsScreen() {
   const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => { loadContact(); loadCallHistory(); }, [contactId]);
+  useEffect(() => {
+    loadContact();
+    loadCallHistory();
+  }, [contactId]);
 
   const loadContact = async () => {
     try {
@@ -61,7 +65,7 @@ export default function ContactDetailsScreen() {
     }
   };
 
-  const handleCall = () => {
+  const handleCall = useCallback(() => {
     if (!contact) return;
     navigation.navigate('Dialing', {
       personaKey: 'friend',
@@ -76,192 +80,216 @@ export default function ContactDetailsScreen() {
       voiceId: contact.voice_id || undefined,
       contactName: contact.name,
     });
-  };
+  }, [contact, navigation]);
 
-  const handleDelete = () => {
-    Alert.alert('Delete Contact', `Are you sure you want to delete ${contact?.name}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: async () => {
-          try {
-            await supabase.from('contacts').delete().eq('id', contactId);
-            navigation.goBack();
-          } catch {
-            Alert.alert('Error', 'Could not delete contact.');
-          }
+  const handleDelete = useCallback(() => {
+    Alert.alert(
+      'Delete Contact',
+      `Are you sure you want to delete ${contact?.name}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete', style: 'destructive',
+          onPress: async () => {
+            try {
+              await supabase.from('contacts').delete().eq('id', contactId);
+              navigation.goBack();
+            } catch {
+              Alert.alert('Error', 'Could not delete contact.');
+            }
+          },
         },
-      },
-    ]);
-  };
+      ]
+    );
+  }, [contact?.name, contactId, navigation]);
 
-  const formatDate = (dateStr: string) =>
+  const formatDate = useCallback((dateStr: string) =>
     new Date(dateStr).toLocaleDateString('en-IN', {
       day: '2-digit', month: 'short', year: 'numeric',
-    });
+    }), []);
 
-  const formatDuration = (secs: number) =>
-    `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const formatDuration = useCallback((secs: number) =>
+    `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, []);
 
-  const avatarColor = getAvatarColor(contact?.name || '');
+  const avatarColor = useMemo(() =>
+    getAvatarColor(contact?.name || ''), [contact?.name]);
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
-        <View style={styles.loadingState}>
-          <Text style={[styles.loadingText, { color: T.textSecondary }]}>Loading...</Text>
+      <SafeAreaView
+        style={[S.container, { backgroundColor: T.bg }]}
+        edges={['top', 'left', 'right']}
+      >
+        <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
+            <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
+          </TouchableOpacity>
+          <Text style={[S.headerTitle, { color: T.textPrimary }]}>Contact</Text>
+          <View style={S.backBtn} />
         </View>
+        <ScrollView>
+          <SkeletonContactDetail />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  if (!contact) {
+    return (
+      <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <EmptyState
+          emoji="👤"
+          title="Contact not found"
+          message="This contact may have been deleted."
+          actionLabel="Go Back"
+          onAction={() => navigation.goBack()}
+        />
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: T.bg }]}
+      style={[S.container, { backgroundColor: T.bg }]}
       edges={['top', 'left', 'right']}
     >
-      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.bg}
+      />
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backBtn}
-          hitSlop={HIT_SLOP}
-        >
-          <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
+      <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
+          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Contact</Text>
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Contact</Text>
         <TouchableOpacity
           onPress={() => navigation.navigate('EditContact', { contactId })}
-          style={styles.editBtn}
+          style={S.editBtn}
           hitSlop={HIT_SLOP}
         >
-          <Text style={[styles.editText, { color: T.blue }]}>Edit</Text>
+          <Text style={[S.editText, { color: T.blue }]}>Edit</Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={S.scrollContent}
       >
         {/* Profile */}
-        <View style={[styles.profileSection, { backgroundColor: T.navBg }]}>
-          <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
-            <Text style={styles.avatarText}>
-              {contact?.name?.charAt(0)?.toUpperCase() || '?'}
+        <View style={[S.profileSection, { backgroundColor: T.navBg }]}>
+          <View style={[S.avatar, { backgroundColor: avatarColor }]}>
+            <Text style={S.avatarText}>
+              {contact.name?.charAt(0)?.toUpperCase() || '?'}
             </Text>
           </View>
-          <Text
-            style={[styles.contactName, { color: T.textPrimary }]}
-            numberOfLines={1}
-          >
-            {contact?.name || 'Unknown'}
+          <Text style={[S.contactName, { color: T.textPrimary }]} numberOfLines={1}>
+            {contact.name || 'Unknown'}
           </Text>
-          {contact?.phone ? (
-            <Text style={[styles.phoneNumber, { color: T.textSecondary }]}>
+          {contact.phone ? (
+            <Text style={[S.phoneNumber, { color: T.textSecondary }]}>
               {contact.phone}
             </Text>
           ) : null}
-          <View style={styles.badgeRow}>
-            {contact?.relation ? (
-              <View style={[styles.badge, { backgroundColor: T.blue + '18' }]}>
-                <Text style={[styles.badgeText, { color: T.blue }]}>{contact.relation}</Text>
+          <View style={S.badgeRow}>
+            {contact.relation ? (
+              <View style={[S.badge, { backgroundColor: T.blue + '18' }]}>
+                <Text style={[S.badgeText, { color: T.blue }]}>{contact.relation}</Text>
               </View>
             ) : null}
-            {contact?.mood ? (
-              <View style={[styles.badge, { backgroundColor: T.answerGreen + '18' }]}>
-                <Text style={[styles.badgeText, { color: T.answerGreen }]}>{contact.mood}</Text>
+            {contact.mood ? (
+              <View style={[S.badge, { backgroundColor: T.answerGreen + '18' }]}>
+                <Text style={[S.badgeText, { color: T.answerGreen }]}>{contact.mood}</Text>
               </View>
             ) : null}
-            {contact?.voice_id ? (
-              <View style={[styles.badge, { backgroundColor: '#9C27B018' }]}>
-                <Text style={[styles.badgeText, { color: '#9C27B0' }]}>🎤 Voice Cloned</Text>
+            {contact.voice_id ? (
+              <View style={[S.badge, { backgroundColor: '#9C27B018' }]}>
+                <Text style={[S.badgeText, { color: '#9C27B0' }]}>🎤 Voice Cloned</Text>
               </View>
             ) : null}
           </View>
         </View>
 
         {/* Actions */}
-        <View style={[styles.actionsRow, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-          <TouchableOpacity style={styles.actionItem} onPress={handleCall} activeOpacity={0.8}>
-            <View style={[styles.actionCircle, { backgroundColor: T.answerGreen }]}>
-              <Text style={styles.actionIcon}>📞</Text>
+        <View style={[S.actionsRow, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+          <TouchableOpacity style={S.actionItem} onPress={handleCall} activeOpacity={0.8}>
+            <View style={[S.actionCircle, { backgroundColor: T.answerGreen }]}>
+              <Text style={S.actionIcon}>📞</Text>
             </View>
-            <Text style={[styles.actionLabel, { color: T.textSecondary }]}>Call</Text>
+            <Text style={[S.actionLabel, { color: T.textSecondary }]}>Call</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.actionItem}
+            style={S.actionItem}
             onPress={() => setIsFavorite(!isFavorite)}
             activeOpacity={0.8}
           >
-            <View style={[styles.actionCircle, {
+            <View style={[S.actionCircle, {
               backgroundColor: isFavorite ? '#FF6D00' : T.surface,
               borderWidth: isFavorite ? 0 : 1,
               borderColor: T.divider,
             }]}>
-              <Text style={styles.actionIcon}>{isFavorite ? '⭐' : '☆'}</Text>
+              <Text style={S.actionIcon}>{isFavorite ? '⭐' : '☆'}</Text>
             </View>
-            <Text style={[styles.actionLabel, { color: T.textSecondary }]}>
+            <Text style={[S.actionLabel, { color: T.textSecondary }]}>
               {isFavorite ? 'Favorited' : 'Favorite'}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.actionItem}
+            style={S.actionItem}
             onPress={() => navigation.navigate('EditContact', { contactId })}
             activeOpacity={0.8}
           >
-            <View style={[styles.actionCircle, {
+            <View style={[S.actionCircle, {
               backgroundColor: T.surface, borderWidth: 1, borderColor: T.divider,
             }]}>
-              <Text style={styles.actionIcon}>✏️</Text>
+              <Text style={S.actionIcon}>✏️</Text>
             </View>
-            <Text style={[styles.actionLabel, { color: T.textSecondary }]}>Edit</Text>
+            <Text style={[S.actionLabel, { color: T.textSecondary }]}>Edit</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.actionItem} onPress={handleDelete} activeOpacity={0.8}>
-            <View style={[styles.actionCircle, {
+          <TouchableOpacity style={S.actionItem} onPress={handleDelete} activeOpacity={0.8}>
+            <View style={[S.actionCircle, {
               backgroundColor: T.endRed + '15',
-              borderWidth: 1,
-              borderColor: T.endRed + '30',
+              borderWidth: 1, borderColor: T.endRed + '30',
             }]}>
-              <Text style={styles.actionIcon}>🗑️</Text>
+              <Text style={S.actionIcon}>🗑️</Text>
             </View>
-            <Text style={[styles.actionLabel, { color: T.endRed }]}>Delete</Text>
+            <Text style={[S.actionLabel, { color: T.endRed }]}>Delete</Text>
           </TouchableOpacity>
         </View>
 
         {/* Details */}
-        <View style={[styles.infoSection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-          <Text style={[styles.sectionTitle, { color: T.textMuted }]}>DETAILS</Text>
+        <View style={[S.infoSection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+          <Text style={[S.sectionTitle, { color: T.textMuted }]}>DETAILS</Text>
 
-          <View style={[styles.infoRow, { borderBottomColor: T.divider }]}>
-            <Text style={[styles.infoLabel, { color: T.textSecondary }]}>Ringtone</Text>
-            <Text style={[styles.infoValue, { color: T.textPrimary }]}>Default</Text>
+          <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
+            <Text style={[S.infoLabel, { color: T.textSecondary }]}>Ringtone</Text>
+            <Text style={[S.infoValue, { color: T.textPrimary }]}>Default</Text>
           </View>
 
-          {contact?.situation ? (
-            <View style={[styles.infoRow, { borderBottomColor: T.divider }]}>
-              <Text style={[styles.infoLabel, { color: T.textSecondary }]}>Situation</Text>
-              <Text style={[styles.infoValue, { color: T.textPrimary }]} numberOfLines={2}>
+          {contact.situation ? (
+            <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
+              <Text style={[S.infoLabel, { color: T.textSecondary }]}>Situation</Text>
+              <Text style={[S.infoValue, { color: T.textPrimary }]} numberOfLines={2}>
                 {contact.situation}
               </Text>
             </View>
           ) : null}
 
-          <View style={[styles.infoRow, { borderBottomColor: T.divider }]}>
-            <Text style={[styles.infoLabel, { color: T.textSecondary }]}>Total calls</Text>
-            <Text style={[styles.infoValue, { color: T.textPrimary }]}>
-              {contact?.call_count || 0}
+          <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
+            <Text style={[S.infoLabel, { color: T.textSecondary }]}>Total calls</Text>
+            <Text style={[S.infoValue, { color: T.textPrimary }]}>
+              {contact.call_count || 0}
             </Text>
           </View>
 
-          {contact?.last_called_at ? (
-            <View style={styles.infoRow}>
-              <Text style={[styles.infoLabel, { color: T.textSecondary }]}>Last called</Text>
-              <Text style={[styles.infoValue, { color: T.textPrimary }]}>
+          {contact.last_called_at ? (
+            <View style={S.infoRow}>
+              <Text style={[S.infoLabel, { color: T.textSecondary }]}>Last called</Text>
+              <Text style={[S.infoValue, { color: T.textPrimary }]}>
                 {formatDate(contact.last_called_at)}
               </Text>
             </View>
@@ -269,35 +297,35 @@ export default function ContactDetailsScreen() {
         </View>
 
         {/* Call History */}
-        <View style={[styles.historySection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-          <Text style={[styles.sectionTitle, { color: T.textMuted }]}>RECENT CALLS</Text>
+        <View style={[S.historySection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+          <Text style={[S.sectionTitle, { color: T.textMuted }]}>RECENT CALLS</Text>
 
           {callHistory.length === 0 ? (
-            <View style={styles.emptyHistory}>
-              <Text style={[styles.emptyText, { color: T.textMuted }]}>No calls yet</Text>
+            <View style={S.emptyHistory}>
+              <Text style={[S.emptyText, { color: T.textMuted }]}>No calls yet</Text>
             </View>
           ) : (
             callHistory.map((record, index) => (
               <View
                 key={record.id}
                 style={[
-                  styles.historyRow,
+                  S.historyRow,
                   { borderBottomColor: T.divider },
                   index === callHistory.length - 1 && { borderBottomWidth: 0 },
                 ]}
               >
-                <View style={[styles.historyIcon, { backgroundColor: T.answerGreen + '15' }]}>
-                  <Text style={styles.historyIconText}>📞</Text>
+                <View style={[S.historyIcon, { backgroundColor: T.answerGreen + '15' }]}>
+                  <Text style={S.historyIconText}>📞</Text>
                 </View>
-                <View style={styles.historyInfo}>
-                  <Text style={[styles.historyType, { color: T.textPrimary }]}>
+                <View style={S.historyInfo}>
+                  <Text style={[S.historyType, { color: T.textPrimary }]}>
                     {record.call_type === 'listen' ? 'Listen Mode' : 'Two-Way Call'}
                   </Text>
-                  <Text style={[styles.historyDate, { color: T.textMuted }]}>
+                  <Text style={[S.historyDate, { color: T.textMuted }]}>
                     {formatDate(record.created_at)}
                   </Text>
                 </View>
-                <Text style={[styles.historyDuration, { color: T.textSecondary }]}>
+                <Text style={[S.historyDuration, { color: T.textSecondary }]}>
                   {formatDuration(record.duration)}
                 </Text>
               </View>
@@ -306,151 +334,67 @@ export default function ContactDetailsScreen() {
         </View>
 
         {/* Call Button */}
-        <View style={styles.callBtnSection}>
+        <View style={S.callBtnSection}>
           <TouchableOpacity
-            style={[styles.callBtn, { backgroundColor: T.answerGreen }]}
+            style={[S.callBtn, { backgroundColor: T.answerGreen }]}
             onPress={handleCall}
             activeOpacity={0.85}
           >
-            <Text style={styles.callBtnIcon}>📞</Text>
-            <Text style={styles.callBtnText} numberOfLines={1}>
-              Call {contact?.name}
+            <Text style={S.callBtnIcon}>📞</Text>
+            <Text style={S.callBtnText} numberOfLines={1}>
+              Call {contact.name}
             </Text>
           </TouchableOpacity>
         </View>
 
-        <SafeAreaView edges={['bottom']} style={styles.bottomPad} />
+        <SafeAreaView edges={['bottom']} style={S.bottomPad} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: { flex: 1 },
-  loadingState: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { fontSize: FONT.md },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
   backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
   backIcon: { fontSize: FONT.xxl },
-  headerTitle: {
-    flex: 1,
-    fontSize: FONT.lg,
-    fontWeight: '600',
-    textAlign: 'center',
-    letterSpacing: -0.2,
-  },
+  headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
   editBtn: { width: TOUCH.sm, alignItems: 'flex-end' },
   editText: { fontSize: FONT.md, fontWeight: '500' },
   scrollContent: { flexGrow: 1 },
-  profileSection: {
-    alignItems: 'center',
-    paddingTop: SPACING.xxxl,
-    paddingBottom: SPACING.xl,
-    paddingHorizontal: SPACING.xl,
-    gap: SPACING.sm,
-  },
-  avatar: {
-    width: rw(96),
-    height: rw(96),
-    borderRadius: rw(48),
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    marginBottom: SPACING.xs,
-  },
+  profileSection: { alignItems: 'center', paddingTop: SPACING.xxxl, paddingBottom: SPACING.xl, paddingHorizontal: SPACING.xl, gap: SPACING.sm },
+  avatar: { width: rw(96), height: rw(96), borderRadius: rw(48), alignItems: 'center', justifyContent: 'center', elevation: 6, marginBottom: SPACING.xs },
   avatarText: { color: '#FFF', fontSize: FONT.display, fontWeight: '300' },
-  contactName: { fontSize: FONT.xxxl, fontWeight: '300', letterSpacing: -0.3 },
+  contactName: { fontSize: FONT.xxxl, fontWeight: '300', letterSpacing: -0.3, textAlign: 'center' },
   phoneNumber: { fontSize: FONT.md },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    marginTop: SPACING.xs,
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-  },
+  badgeRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs, flexWrap: 'wrap', justifyContent: 'center' },
   badge: { paddingHorizontal: SPACING.md, paddingVertical: rs(4), borderRadius: RADIUS.md },
   badgeText: { fontSize: FONT.xs, fontWeight: '600' },
-  actionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: SPACING.xl,
-    paddingHorizontal: SPACING.lg,
-    borderTopWidth: 1,
-  },
+  actionsRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: SPACING.xl, paddingHorizontal: SPACING.lg, borderTopWidth: 1 },
   actionItem: { alignItems: 'center', gap: SPACING.sm, flex: 1 },
-  actionCircle: {
-    width: rw(52),
-    height: rw(52),
-    borderRadius: rw(26),
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 2,
-  },
+  actionCircle: { width: rw(52), height: rw(52), borderRadius: rw(26), alignItems: 'center', justifyContent: 'center', elevation: 2 },
   actionIcon: { fontSize: FONT.xl },
   actionLabel: { fontSize: FONT.xs, fontWeight: '500', textAlign: 'center' },
-  infoSection: { borderTopWidth: SPACING.sm, paddingTop: SPACING.sm },
-  sectionTitle: {
-    fontSize: FONT.xs,
-    fontWeight: '600',
-    letterSpacing: 0.9,
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING.sm,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-    minHeight: TOUCH.md,
-    gap: SPACING.md,
-  },
+  infoSection: { borderTopWidth: SPACING.sm },
+  sectionTitle: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 0.9, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1, minHeight: TOUCH.md, gap: SPACING.md },
   infoLabel: { fontSize: FONT.md, flexShrink: 0 },
   infoValue: { fontSize: FONT.md, maxWidth: '60%', textAlign: 'right' },
-  historySection: { borderTopWidth: SPACING.sm, paddingTop: SPACING.sm },
+  historySection: { borderTopWidth: SPACING.sm },
   emptyHistory: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.xl, alignItems: 'center' },
   emptyText: { fontSize: FONT.sm },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
-    gap: SPACING.md,
-    minHeight: TOUCH.md,
-  },
-  historyIcon: {
-    width: rw(40),
-    height: rw(40),
-    borderRadius: rw(20),
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
+  historyRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1, gap: SPACING.md, minHeight: TOUCH.md },
+  historyIcon: { width: rw(40), height: rw(40), borderRadius: rw(20), alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   historyIconText: { fontSize: FONT.lg },
   historyInfo: { flex: 1, minWidth: 0 },
   historyType: { fontSize: FONT.sm, fontWeight: '500' },
   historyDate: { fontSize: FONT.xs, marginTop: rs(2) },
   historyDuration: { fontSize: FONT.sm, fontWeight: '500', flexShrink: 0 },
   callBtnSection: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl },
-  callBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: TOUCH.lg,
-    borderRadius: RADIUS.pill,
-    gap: SPACING.sm,
-    elevation: 4,
-    paddingHorizontal: SPACING.xl,
-  },
+  callBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: TOUCH.lg, borderRadius: RADIUS.pill, gap: SPACING.sm, elevation: 4, paddingHorizontal: SPACING.xl },
   callBtnIcon: { fontSize: FONT.lg },
   callBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
   bottomPad: { height: SPACING.xl },
