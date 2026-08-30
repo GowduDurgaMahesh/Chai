@@ -52,7 +52,7 @@ export default function TermsScreen() {
       style={[styles.container, { backgroundColor: T.bg }]}
       edges={['top', 'left', 'right']}
     >
-      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+      <StatusBar barStyle={T.isDark ? 'light-content' : 'dark-content'} backgroundColor={T.bg} />
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>

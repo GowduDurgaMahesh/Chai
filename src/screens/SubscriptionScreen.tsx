@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
+import { SHADOW } from '../constants/design';
 
 const PLANS = [
   {
@@ -17,12 +18,12 @@ const PLANS = [
     period: '/month',
     accentColor: '#7C3AED',
     features: [
+      '30 minutes per day',
       'Unlimited calls',
-      '30 min per day',
-      'All languages',
+      'All 8 languages',
       'Voice cloning',
-      'Realistic calling',
       'Priority support',
+      'All AI voices',
     ],
   },
   {
@@ -33,8 +34,8 @@ const PLANS = [
     period: '/month',
     accentColor: '#3B82F6',
     features: [
+      '15 minutes per day',
       'Unlimited calls',
-      '15 min per day',
       'All 6 languages',
       'All AI voices',
       'Call history',
@@ -49,7 +50,7 @@ const PLANS = [
     accentColor: '#9CA3AF',
     features: [
       '5 calls lifetime',
-      '3 min per call',
+      '3 minutes per call',
       'English only',
       'Standard AI voice',
     ],
@@ -65,142 +66,136 @@ export default function SubscriptionScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: T.bg }]}
+      style={[S.container, { backgroundColor: T.bg }]}
       edges={['top', 'left', 'right']}
     >
-      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.bg}
+      />
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+      <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
-          style={styles.backBtn}
+          style={S.backBtn}
           hitSlop={HIT_SLOP}
+          accessibilityLabel="Go back"
+          accessibilityRole="button"
         >
-          <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
+          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Subscription</Text>
-        <View style={styles.headerRight} />
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Subscription</Text>
+        <View style={S.backBtn} />
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={S.scrollContent}
       >
-        {/* Current Plan Banner */}
-        <View style={[styles.currentBanner, {
-          backgroundColor: T.answerGreen + '14',
-          borderColor: T.answerGreen + '40',
-        }]}>
-          <Text style={styles.bannerCheck}>✅</Text>
-          <Text style={[styles.bannerText, { color: T.answerGreen }]}>
-            Current plan:{' '}
-            <Text style={{ fontWeight: '700' }}>{currentPlan?.name}</Text>
+        {/* Current plan banner */}
+        <View style={[S.banner, { backgroundColor: T.answerGreen + '14', borderColor: T.answerGreen + '40' }]}>
+          <Text style={S.bannerCheck}>✅</Text>
+          <Text style={[S.bannerText, { color: T.answerGreen }]}>
+            Current plan: <Text style={{ fontWeight: '700' }}>{currentPlan?.name}</Text>
           </Text>
         </View>
 
-        {/* Plan Cards */}
+        {/* Plan cards */}
         {PLANS.map(plan => {
           const isActive = activePlan === plan.id;
+          const isPremium = plan.id === 'premium';
+
           return (
             <View
               key={plan.id}
               style={[
-                styles.planCard,
-                {
-                  backgroundColor: T.navBg,
-                  borderColor: isActive ? T.answerGreen : plan.id === 'premium'
-                    ? plan.accentColor + '60'
-                    : T.divider,
-                  borderWidth: isActive ? 2 : 1.5,
-                },
-                plan.id === 'premium' && styles.featuredCard,
+                S.card,
+                { backgroundColor: T.navBg },
+                { borderColor: isActive ? T.answerGreen : isPremium ? plan.accentColor + '50' : T.divider },
+                { borderWidth: isActive ? 2 : 1.5 },
+                isPremium && (SHADOW.md as any),
               ]}
+              accessibilityRole="button"
+              accessibilityLabel={`${plan.name} plan, ${plan.price}${plan.period}`}
+              accessibilityState={{ selected: isActive }}
             >
-              {/* Plan Header */}
-              <View style={styles.planHeader}>
-                <View style={styles.planTitleRow}>
-                  <Text style={[styles.planName, { color: T.textPrimary }]}>{plan.name}</Text>
-                  {plan.badge ? (
-                    <View style={[styles.badge, { backgroundColor: plan.accentColor }]}>
-                      <Text style={styles.badgeText}>{plan.badge}</Text>
+              {/* Card header */}
+              <View style={S.cardHeader}>
+                <View style={S.cardTitleRow}>
+                  <Text style={[S.planName, { color: T.textPrimary }]}>{plan.name}</Text>
+                  {plan.badge && (
+                    <View style={[S.badge, { backgroundColor: plan.accentColor }]}>
+                      <Text style={S.badgeText}>{plan.badge}</Text>
                     </View>
-                  ) : null}
+                  )}
                 </View>
-                <View style={styles.priceRow}>
-                  <Text style={[styles.planPrice, { color: plan.accentColor }]}>
-                    {plan.price}
-                  </Text>
-                  <Text style={[styles.planPeriod, { color: T.textMuted }]}>
-                    {plan.period}
-                  </Text>
+                <View style={S.priceRow}>
+                  <Text style={[S.price, { color: plan.accentColor }]}>{plan.price}</Text>
+                  <Text style={[S.period, { color: T.textMuted }]}>{plan.period}</Text>
                 </View>
               </View>
 
+              {/* Active indicator */}
               {isActive && (
-                <Text style={[styles.activeCheck, { color: T.answerGreen }]}>✅</Text>
+                <Text style={[S.activeCheck, { color: T.answerGreen }]}>✅</Text>
               )}
 
               {/* Features */}
-              <View style={styles.featureList}>
+              <View style={S.features}>
                 {plan.features.map(f => (
-                  <View key={f} style={styles.featureRow}>
-                    <Text style={[styles.featureCheck, { color: T.answerGreen }]}>✓</Text>
-                    <Text
-                      style={[styles.featureText, { color: T.textSecondary }]}
-                      numberOfLines={1}
-                    >
+                  <View key={f} style={S.featureRow}>
+                    <Text style={[S.featureCheck, { color: T.answerGreen }]}>✓</Text>
+                    <Text style={[S.featureText, { color: T.textSecondary }]} numberOfLines={1}>
                       {f}
                     </Text>
                   </View>
                 ))}
               </View>
 
-              {/* CTA Button */}
+              {/* CTA */}
               <TouchableOpacity
                 style={[
-                  styles.planBtn,
+                  S.planBtn,
                   isActive
-                    ? {
-                        backgroundColor: T.answerGreen + '14',
-                        borderWidth: 1.5,
-                        borderColor: T.answerGreen,
-                      }
+                    ? { backgroundColor: T.answerGreen + '14', borderWidth: 1.5, borderColor: T.answerGreen }
                     : plan.id === 'free'
                       ? { backgroundColor: T.surface }
-                      : { backgroundColor: plan.accentColor, elevation: 4 },
+                      : { backgroundColor: plan.accentColor, elevation: 4, shadowColor: plan.accentColor, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6 },
                 ]}
                 onPress={() => setActivePlan(plan.id)}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isActive ? `${plan.name} is your current plan` :
+                  plan.id === 'free' ? 'Downgrade to Free' :
+                  `Upgrade to ${plan.name}`
+                }
               >
                 <Text style={[
-                  styles.planBtnText,
+                  S.planBtnText,
                   {
                     color: isActive
                       ? T.answerGreen
-                      : plan.id === 'free'
-                        ? T.textSecondary
-                        : '#FFF',
+                      : plan.id === 'free' ? T.textSecondary : '#FFF',
                   },
                 ]}>
-                  {isActive
-                    ? 'Current Plan'
-                    : plan.id === 'free'
-                      ? 'Downgrade'
-                      : `Upgrade to ${plan.name}`}
+                  {isActive ? 'Current Plan' :
+                   plan.id === 'free' ? 'Downgrade' :
+                   `Upgrade to ${plan.name}`}
                 </Text>
               </TouchableOpacity>
             </View>
           );
         })}
 
-        <SafeAreaView edges={['bottom']} style={styles.bottomPad} />
+        <SafeAreaView edges={['bottom']} style={S.bottomPad} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -218,13 +213,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: -0.2,
   },
-  headerRight: { width: TOUCH.sm },
   scrollContent: {
     padding: SPACING.xl,
     gap: SPACING.lg,
     flexGrow: 1,
   },
-  currentBanner: {
+  banner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
@@ -234,22 +228,13 @@ const styles = StyleSheet.create({
   },
   bannerCheck: { fontSize: FONT.lg },
   bannerText: { fontSize: FONT.sm, fontWeight: '500', flex: 1 },
-  planCard: {
+  card: {
     borderRadius: RADIUS.lg,
     padding: SPACING.xl,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    overflow: 'hidden',
   },
-  featuredCard: {
-    elevation: 4,
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-  },
-  planHeader: { marginBottom: SPACING.lg },
-  planTitleRow: {
+  cardHeader: { marginBottom: SPACING.lg },
+  cardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
@@ -264,10 +249,15 @@ const styles = StyleSheet.create({
   },
   badgeText: { color: '#FFF', fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.4 },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.xs },
-  planPrice: { fontSize: FONT.xxl, fontWeight: '700' },
-  planPeriod: { fontSize: FONT.sm },
-  activeCheck: { position: 'absolute', top: SPACING.xl, right: SPACING.xl, fontSize: FONT.xl },
-  featureList: { gap: SPACING.sm, marginBottom: SPACING.lg },
+  price: { fontSize: FONT.xxl, fontWeight: '700' },
+  period: { fontSize: FONT.sm },
+  activeCheck: {
+    position: 'absolute',
+    top: SPACING.xl,
+    right: SPACING.xl,
+    fontSize: FONT.xl,
+  },
+  features: { gap: SPACING.sm, marginBottom: SPACING.lg },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   featureCheck: { fontSize: FONT.sm, fontWeight: '700', width: rw(16), flexShrink: 0 },
   featureText: { fontSize: FONT.sm, flex: 1 },

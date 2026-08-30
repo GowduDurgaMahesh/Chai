@@ -239,7 +239,7 @@ export default function SettingsScreen() {
 
         {/* Profile Card */}
         <View style={[S.profileCard, { backgroundColor: T.navBg }]}>
-          <View style={[S.profileAvatar, { backgroundColor: '#4F5BD5' }]}>
+          <View style={[S.profileAvatar, { backgroundColor: T.blue }]}>
             <Text style={S.profileInitials}>{initials}</Text>
           </View>
           <View style={S.profileInfo}>

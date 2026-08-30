@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   StatusBar,
@@ -20,90 +20,102 @@ export default function DialPadScreen() {
   const T = useTheme();
   const [num, setNum] = useState('');
 
-  const handleKey = (k: string) => setNum(n => (n + k).slice(0, 15));
-  const handleDelete = () => setNum(n => n.slice(0, -1));
+  const handleKey = useCallback((k: string) => {
+    setNum(n => (n + k).slice(0, 15));
+  }, []);
+
+  const handleDelete = useCallback(() => {
+    setNum(n => n.slice(0, -1));
+  }, []);
 
   return (
     <SafeAreaView
-      style={[styles.container, { backgroundColor: T.bg }]}
+      style={[S.container, { backgroundColor: T.bg }]}
       edges={['top', 'bottom']}
     >
-      <StatusBar barStyle="dark-content" backgroundColor={T.bg} />
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.bg}
+      />
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+      <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
-          style={styles.backBtn}
+          style={S.backBtn}
           hitSlop={HIT_SLOP}
+          accessibilityLabel="Go back"
+          accessibilityRole="button"
         >
-          <Text style={[styles.backIcon, { color: T.textPrimary }]}>←</Text>
+          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: T.textPrimary }]}>Keypad</Text>
-        <View style={styles.headerRight} />
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Keypad</Text>
+        <View style={S.backBtn} />
       </View>
 
-      {/* Number Display */}
-      <View style={styles.numDisplay}>
+      {/* Number display */}
+      <View style={S.numDisplay}>
         <Text
-          style={[styles.numText, { color: T.textPrimary }]}
+          style={[S.numText, { color: T.textPrimary }]}
           numberOfLines={1}
           adjustsFontSizeToFit
+          minimumFontScale={0.5}
+          accessibilityLabel={num ? `Entered: ${num}` : 'No number entered'}
         >
           {num || ' '}
         </Text>
       </View>
 
-      {/* Dial Pad Grid */}
-      <View style={styles.gridWrapper}>
+      {/* Grid */}
+      <View style={S.gridWrapper}>
         {KEYS.map((row, rowIndex) => (
-          <View key={rowIndex} style={styles.row}>
+          <View key={rowIndex} style={S.row}>
             {row.map(k => (
               <TouchableOpacity
                 key={k}
-                style={[styles.key, { backgroundColor: T.navBg }]}
+                style={[S.key, { backgroundColor: T.surface }]}
                 onPress={() => handleKey(k)}
-                activeOpacity={0.6}
+                activeOpacity={0.55}
+                accessibilityLabel={k}
+                accessibilityRole="button"
               >
-                <Text style={[styles.keyText, { color: T.textPrimary }]}>{k}</Text>
+                <Text style={[S.keyText, { color: T.textPrimary }]}>{k}</Text>
               </TouchableOpacity>
             ))}
           </View>
         ))}
       </View>
 
-      {/* Action Row */}
-      <View style={styles.actionRow}>
-        {/* Empty left slot */}
-        <View style={styles.actionSlot} />
+      {/* Action row */}
+      <View style={S.actionRow}>
+        <View style={S.actionSlot} />
 
-        {/* Call Button */}
         <TouchableOpacity
           style={[
-            styles.callBtn,
-            { backgroundColor: T.answerGreen, shadowColor: T.answerGreen },
-            !num && styles.disabled,
+            S.callBtn,
+            { backgroundColor: T.answerGreen },
+            !num && S.disabled,
           ]}
-          onPress={() => {
-            if (!num) return;
-            navigation.navigate('Setup');
-          }}
+          onPress={() => { if (num) navigation.navigate('Setup'); }}
           activeOpacity={0.85}
           disabled={!num}
+          accessibilityLabel="Start call"
+          accessibilityRole="button"
         >
-          <Text style={styles.callBtnIcon}>📞</Text>
+          <Text style={S.callBtnIcon}>📞</Text>
         </TouchableOpacity>
 
-        {/* Backspace */}
-        <View style={styles.actionSlot}>
+        <View style={S.actionSlot}>
           {num.length > 0 && (
             <TouchableOpacity
-              style={[styles.deleteBtn, { backgroundColor: T.surface }]}
+              style={[S.deleteBtn, { backgroundColor: T.surface }]}
               onPress={handleDelete}
               activeOpacity={0.7}
               hitSlop={HIT_SLOP}
+              accessibilityLabel="Delete last digit"
+              accessibilityRole="button"
             >
-              <Text style={[styles.deleteBtnIcon, { color: T.textSecondary }]}>⌫</Text>
+              <Text style={[S.deleteBtnIcon, { color: T.textSecondary }]}>⌫</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -112,7 +124,7 @@ export default function DialPadScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -130,7 +142,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: -0.2,
   },
-  headerRight: { width: TOUCH.sm },
   numDisplay: {
     paddingHorizontal: SPACING.xxxl,
     paddingVertical: SPACING.xl,
@@ -142,12 +153,13 @@ const styles = StyleSheet.create({
     fontSize: FONT.display,
     fontWeight: '300',
     letterSpacing: rs(4),
+    textAlign: 'center',
   },
   gridWrapper: {
-    paddingHorizontal: SPACING.xl,
-    gap: rs(2),
     flex: 1,
+    paddingHorizontal: SPACING.xl,
     justifyContent: 'center',
+    gap: rs(2),
   },
   row: {
     flexDirection: 'row',
@@ -155,7 +167,7 @@ const styles = StyleSheet.create({
   },
   key: {
     flex: 1,
-    aspectRatio: 1.6,
+    height: rw(68),
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: RADIUS.sm,
@@ -182,6 +194,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
+    shadowColor: '#00C853',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
