@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '../../constants/theme';
 import { SPACING, FONT, TOUCH, HIT_SLOP, rw, rs } from '../../constants/responsive';
+import { Icon, ICONS } from './index';
 
 interface CallRowProps {
   id: string;
@@ -22,8 +23,16 @@ const CallRow = memo(function CallRow({
 }: CallRowProps) {
   const T = useTheme();
   const isMissed = type === 'missed';
-  const icon = type === 'outgoing' ? '↗' : '↙';
-  const iconColor = isMissed ? T.endRed : type === 'outgoing' ? T.answerGreen : T.textSecondary;
+
+  const getCallIconName = () =>
+    type === 'outgoing' ? ICONS.callOutgoing :
+    type === 'missed'   ? ICONS.callMissed :
+    ICONS.callIncoming;
+
+  const iconColor =
+    isMissed ? T.endRed :
+    type === 'outgoing' ? T.answerGreen :
+    T.textSecondary;
 
   return (
     <TouchableOpacity
@@ -39,12 +48,18 @@ const CallRow = memo(function CallRow({
       </View>
 
       <View style={S.info}>
-        <Text style={[S.name, { color: isMissed ? T.endRed : T.textPrimary }]} numberOfLines={1}>
+        <Text
+          style={[S.name, { color: isMissed ? T.endRed : T.textPrimary }]}
+          numberOfLines={1}
+        >
           {name}
         </Text>
         <View style={S.meta}>
-          <Text style={[S.typeIcon, { color: iconColor }]}>{icon}</Text>
-          <Text style={[S.type, { color: isMissed ? T.endRed : T.textMuted }]} numberOfLines={1}>
+          <Icon name={getCallIconName()} size={13} color={iconColor} />
+          <Text
+            style={[S.type, { color: isMissed ? T.endRed : T.textMuted }]}
+            numberOfLines={1}
+          >
             {type.charAt(0).toUpperCase() + type.slice(1)}
             {dur ? ` · ${dur}` : ''}
           </Text>
@@ -58,8 +73,10 @@ const CallRow = memo(function CallRow({
           onPress={onCallPress}
           activeOpacity={0.7}
           hitSlop={HIT_SLOP}
+          accessibilityLabel={`Call ${name}`}
+          accessibilityRole="button"
         >
-          <Text style={[S.callIcon, { color: T.answerGreen }]}>📞</Text>
+          <Icon name={ICONS.call} size={14} color={T.answerGreen} />
         </TouchableOpacity>
       </View>
     </TouchableOpacity>
@@ -88,11 +105,12 @@ const S = StyleSheet.create({
   avatarText: { color: '#FFF', fontSize: FONT.md, fontWeight: '700', letterSpacing: 0.4 },
   info: { flex: 1, minWidth: 0, gap: rs(3) },
   name: { fontSize: FONT.md, fontWeight: '600' },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: rs(3) },
-  typeIcon: { fontSize: FONT.sm, fontWeight: '700' },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: rs(4) },
   type: { fontSize: FONT.sm, flexShrink: 1 },
   right: { alignItems: 'flex-end', gap: rs(6), flexShrink: 0 },
   time: { fontSize: FONT.xs },
-  callBtn: { width: rw(34), height: rw(34), borderRadius: rw(17), alignItems: 'center', justifyContent: 'center' },
-  callIcon: { fontSize: FONT.sm },
+  callBtn: {
+    width: rw(34), height: rw(34), borderRadius: rw(17),
+    alignItems: 'center', justifyContent: 'center',
+  },
 });

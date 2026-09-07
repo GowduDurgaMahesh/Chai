@@ -11,8 +11,8 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { signUp } from '../services/supabase';
 import { performGoogleSignIn } from '../services/googleAuth';
 import { useTheme } from '../constants/theme';
-import { Button, Input } from '../components/ui';
-import { SPACING, FONT, RADIUS, HIT_SLOP, rs } from '../constants/responsive';
+import { Button, Input, Icon, ICONS } from '../components/ui';
+import { SPACING, FONT, RADIUS, HIT_SLOP, rs, rw } from '../constants/responsive';
 
 type SignUpNav = NativeStackNavigationProp<RootStackParamList, 'SignUp'>;
 
@@ -34,33 +34,26 @@ function validate(name: string, email: string, password: string, confirm: string
 function PasswordStrength({ password }: { password: string }) {
   const T = useTheme();
   if (!password) return null;
-
-  const hasLength = password.length >= 8;
-  const hasLetter = /[A-Za-z]/.test(password);
-  const hasNumber = /\d/.test(password);
+  const hasLength  = password.length >= 8;
+  const hasLetter  = /[A-Za-z]/.test(password);
+  const hasNumber  = /\d/.test(password);
   const hasSpecial = /[^A-Za-z0-9]/.test(password);
   const score = [hasLength, hasLetter, hasNumber, hasSpecial].filter(Boolean).length;
-
-  const colors = ['#EF4444', '#F97316', '#EAB308', '#22C55E'];
-  const labels = ['Weak', 'Fair', 'Good', 'Strong'];
+  const colors = ['#EF4444','#F97316','#EAB308','#22C55E'];
+  const labels = ['Weak','Fair','Good','Strong'];
   const color = colors[score - 1] || T.divider;
   const label = labels[score - 1] || '';
-
   return (
     <View style={ps.wrapper}>
       <View style={ps.bars}>
-        {[1, 2, 3, 4].map(i => (
-          <View
-            key={i}
-            style={[ps.bar, { backgroundColor: i <= score ? color : T.divider }]}
-          />
+        {[1,2,3,4].map(i => (
+          <View key={i} style={[ps.bar, { backgroundColor: i <= score ? color : T.divider }]} />
         ))}
       </View>
       {label ? <Text style={[ps.label, { color }]}>{label}</Text> : null}
     </View>
   );
 }
-
 const ps = StyleSheet.create({
   wrapper: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   bars: { flexDirection: 'row', gap: 4, flex: 1 },
@@ -72,15 +65,15 @@ export default function SignUpScreen() {
   const navigation = useNavigation<SignUpNav>();
   const T = useTheme();
 
-  const emailRef = useRef<RNTextInput>(null);
+  const emailRef    = useRef<RNTextInput>(null);
   const passwordRef = useRef<RNTextInput>(null);
-  const confirmRef = useRef<RNTextInput>(null);
+  const confirmRef  = useRef<RNTextInput>(null);
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName]       = useState('');
+  const [email, setEmail]     = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors]   = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [apiError, setApiError] = useState('');
@@ -89,11 +82,11 @@ export default function SignUpScreen() {
 
   const shake = () => {
     Animated.sequence([
-      Animated.timing(shakeAnim, { toValue: 8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 8,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -8, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 6,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -6, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0,  duration: 60, useNativeDriver: true }),
     ]).start();
   };
 
@@ -142,7 +135,7 @@ export default function SignUpScreen() {
       {/* Header */}
       <View style={[S.header, { borderBottomColor: T.divider }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
-          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
+          <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>Create Account</Text>
         <View style={S.backBtn} />
@@ -158,8 +151,8 @@ export default function SignUpScreen() {
           {/* API Error Banner */}
           {apiError ? (
             <View style={[S.errorBanner, { backgroundColor: T.endRed + '15', borderColor: T.endRed + '40' }]}>
-              <Text style={S.errorIcon}>⚠️</Text>
-              <Text style={[S.errorText, { color: T.endRed }]}>{apiError}</Text>
+              <Icon name={ICONS.warning} size={16} color={T.endRed} />
+              <Text style={[S.errorBannerText, { color: T.endRed }]}>{apiError}</Text>
             </View>
           ) : null}
 
@@ -173,7 +166,6 @@ export default function SignUpScreen() {
               onSubmitEditing={() => emailRef.current?.focus()}
               error={errors.name}
             />
-
             <Input
               value={email}
               onChangeText={v => { setEmail(v); clearError('email'); }}
@@ -183,7 +175,6 @@ export default function SignUpScreen() {
               onSubmitEditing={() => passwordRef.current?.focus()}
               error={errors.email}
             />
-
             <View>
               <Input
                 value={password}
@@ -196,7 +187,6 @@ export default function SignUpScreen() {
               />
               <PasswordStrength password={password} />
             </View>
-
             <Input
               value={confirm}
               onChangeText={v => { setConfirm(v); clearError('confirm'); }}
@@ -214,21 +204,28 @@ export default function SignUpScreen() {
               disabled={loading || googleLoading}
             />
 
+            {/* Divider */}
             <View style={S.divider}>
               <View style={[S.dividerLine, { backgroundColor: T.divider }]} />
               <Text style={[S.dividerText, { color: T.textMuted }]}>or</Text>
               <View style={[S.dividerLine, { backgroundColor: T.divider }]} />
             </View>
 
-            <Button
-              label="Continue with Google"
+            {/* Google */}
+            <TouchableOpacity
+              style={[S.googleBtn, { backgroundColor: T.surface, borderColor: T.divider },
+                (loading || googleLoading) && S.disabled]}
               onPress={handleGoogleSignIn}
-              variant="outline"
-              loading={googleLoading}
+              activeOpacity={0.85}
               disabled={loading || googleLoading}
-              icon="G"
-            />
+              accessibilityLabel="Continue with Google"
+              accessibilityRole="button"
+            >
+              <Text style={S.googleG}>G</Text>
+              <Text style={[S.googleBtnText, { color: T.textPrimary }]}>Continue with Google</Text>
+            </TouchableOpacity>
 
+            {/* Sign In */}
             <TouchableOpacity
               style={S.signInRow}
               onPress={() => navigation.navigate('Login')}
@@ -240,8 +237,11 @@ export default function SignUpScreen() {
               </Text>
             </TouchableOpacity>
 
+            {/* Terms */}
             <View style={S.terms}>
-              <Text style={[S.termsText, { color: T.textMuted }]}>By creating an account, you agree to our </Text>
+              <Text style={[S.termsText, { color: T.textMuted }]}>
+                By creating an account, you agree to our{' '}
+              </Text>
               <View style={S.termsLinks}>
                 <TouchableOpacity onPress={() => navigation.navigate('Terms')} hitSlop={HIT_SLOP}>
                   <Text style={[S.termsLink, { color: T.blue }]}>Terms</Text>
@@ -263,30 +263,28 @@ const S = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
-  backBtn: { width: 40, alignItems: 'flex-start' },
-  backIcon: { fontSize: FONT.xxl },
+  backBtn: { width: 40, alignItems: 'flex-start', justifyContent: 'center' },
   headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center' },
   scroll: { flexGrow: 1, padding: SPACING.xxl, gap: SPACING.md },
   errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: SPACING.md,
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
+    borderRadius: RADIUS.md, borderWidth: 1, padding: SPACING.md,
   },
-  errorIcon: { fontSize: FONT.md },
-  errorText: { fontSize: FONT.sm, fontWeight: '500', flex: 1 },
+  errorBannerText: { fontSize: FONT.sm, fontWeight: '500', flex: 1 },
   form: { gap: SPACING.md },
   divider: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   dividerLine: { flex: 1, height: 1 },
   dividerText: { fontSize: FONT.sm },
+  googleBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    height: rs(54), borderRadius: RADIUS.pill, borderWidth: 1.5, gap: SPACING.sm,
+  },
+  googleG: { fontSize: FONT.md, fontWeight: '700', color: '#4285F4' },
+  googleBtnText: { fontSize: FONT.md, fontWeight: '500' },
+  disabled: { opacity: 0.65 },
   signInRow: { alignItems: 'center', paddingVertical: SPACING.xs },
   signInText: { fontSize: FONT.md, textAlign: 'center' },
   terms: { alignItems: 'center', paddingTop: SPACING.sm },

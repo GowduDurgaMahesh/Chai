@@ -10,7 +10,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { supabase } from '../services/supabase';
 import { useTheme } from '../constants/theme';
 import {
-  SkeletonContactRow, EmptyState, OfflineState, ContactRow,
+  SkeletonContactRow, EmptyState, OfflineState, ContactRow, Icon, ICONS,
 } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
@@ -56,17 +56,13 @@ export default function ContactsScreen() {
     }
   };
 
-  // Memoized filtered list
   const filtered = useMemo(() =>
     search
-      ? contacts.filter(c =>
-          c.name.toLowerCase().includes(search.toLowerCase())
-        )
+      ? contacts.filter(c => c.name.toLowerCase().includes(search.toLowerCase()))
       : contacts,
     [contacts, search]
   );
 
-  // Memoized callbacks — prevents ContactRow re-renders
   const handleContactPress = useCallback((id: string) => {
     navigation.navigate('ContactDetails', { contactId: id });
   }, [navigation]);
@@ -79,7 +75,6 @@ export default function ContactsScreen() {
     navigation.navigate('ContactSetup');
   }, [navigation]);
 
-  // Memoized render item
   const renderItem = useCallback(({ item, index }: { item: Contact; index: number }) => (
     <ContactRow
       id={item.id}
@@ -91,13 +86,8 @@ export default function ContactsScreen() {
     />
   ), [filtered.length, handleContactPress, handleEditPress]);
 
-  // Stable key extractor
   const keyExtractor = useCallback((item: Contact) => item.id, []);
 
-  // Memoized separator
-  const ItemSeparator = useCallback(() => null, []);
-
-  // Memoized empty component
   const ListEmpty = useCallback(() => {
     if (loading) return null;
     if (isOffline) return <OfflineState onRetry={loadContacts} />;
@@ -105,24 +95,15 @@ export default function ContactsScreen() {
       <EmptyState
         emoji="👥"
         title={search ? 'No contacts found' : 'No contacts yet'}
-        message={
-          search
-            ? `No results for "${search}"`
-            : 'Tap + to add your first contact'
-        }
+        message={search ? `No results for "${search}"` : 'Tap + to add your first contact'}
         actionLabel={!search ? 'Add Contact' : undefined}
         onAction={!search ? handleAddPress : undefined}
       />
     );
   }, [loading, isOffline, search, handleAddPress]);
 
-  // Memoized header
   const ListHeader = useCallback(() => (
-    loading ? (
-      <>
-        {[1, 2, 3, 4, 5, 6].map(i => <SkeletonContactRow key={i} />)}
-      </>
-    ) : null
+    loading ? <>{[1,2,3,4,5,6].map(i => <SkeletonContactRow key={i} />)}</> : null
   ), [loading]);
 
   return (
@@ -139,7 +120,7 @@ export default function ContactsScreen() {
       <View style={[S.topBar, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
         <Text style={[S.title, { color: T.textPrimary }]}>Contacts</Text>
         <View style={[S.searchBar, { backgroundColor: T.surface, borderColor: T.divider }]}>
-          <Text style={[S.searchIcon, { color: T.textMuted }]}>🔍</Text>
+          <Icon name={ICONS.search} size={16} color={T.textMuted} />
           <TextInput
             style={[S.searchInput, { color: T.textPrimary }]}
             placeholder="Search contacts..."
@@ -147,11 +128,10 @@ export default function ContactsScreen() {
             value={search}
             onChangeText={setSearch}
             returnKeyType="search"
-            clearButtonMode="while-editing"
           />
           {search.length > 0 && (
             <TouchableOpacity onPress={() => setSearch('')} hitSlop={HIT_SLOP}>
-              <Text style={[S.clearIcon, { color: T.textMuted }]}>✕</Text>
+              <Icon name={ICONS.close} size={16} color={T.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -162,12 +142,10 @@ export default function ContactsScreen() {
         data={filtered}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
-        ItemSeparatorComponent={ItemSeparator}
         ListHeaderComponent={ListHeader}
         ListEmptyComponent={ListEmpty}
         contentContainerStyle={S.listContent}
         showsVerticalScrollIndicator={false}
-        // Performance props
         removeClippedSubviews={true}
         maxToRenderPerBatch={12}
         initialNumToRender={12}
@@ -185,8 +163,10 @@ export default function ContactsScreen() {
         style={[S.fab, { backgroundColor: T.answerGreen }]}
         onPress={handleAddPress}
         activeOpacity={0.85}
+        accessibilityLabel="Add new contact"
+        accessibilityRole="button"
       >
-        <Text style={S.fabIcon}>＋</Text>
+        <Icon name={ICONS.add} size={26} color="#FFF" />
       </TouchableOpacity>
 
       {/* Bottom Nav */}
@@ -198,15 +178,21 @@ export default function ContactsScreen() {
           <TouchableOpacity
             style={S.navItem}
             onPress={() => navigation.navigate('Home')}
+            accessibilityLabel="Home"
+            accessibilityRole="button"
           >
             <View style={S.navPill}>
-              <Text style={S.navIcon}>🏠</Text>
+              <Icon name={ICONS.homeOutline} size={22} color={T.navInactive} />
             </View>
             <Text style={[S.navLabel, { color: T.navInactive }]}>Home</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={S.navItem}>
+          <TouchableOpacity
+            style={S.navItem}
+            accessibilityLabel="Contacts"
+            accessibilityRole="button"
+          >
             <View style={[S.navPill, { backgroundColor: T.answerGreen + '18' }]}>
-              <Text style={S.navIcon}>👥</Text>
+              <Icon name={ICONS.contacts} size={22} color={T.answerGreen} />
             </View>
             <Text style={[S.navLabel, { color: T.answerGreen }]}>Contacts</Text>
           </TouchableOpacity>
@@ -236,9 +222,7 @@ const S = StyleSheet.create({
     gap: SPACING.sm,
     minHeight: TOUCH.sm,
   },
-  searchIcon: { fontSize: FONT.md },
   searchInput: { flex: 1, fontSize: FONT.md, padding: 0 },
-  clearIcon: { fontSize: FONT.sm },
   listContent: { flexGrow: 1, paddingBottom: rw(100) },
   fab: {
     position: 'absolute',
@@ -255,7 +239,6 @@ const S = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 12,
   },
-  fabIcon: { color: '#FFF', fontSize: FONT.xxl, fontWeight: '300' },
   navWrapper: { borderTopWidth: 1 },
   nav: { flexDirection: 'row', paddingTop: SPACING.sm, paddingBottom: rs(4) },
   navItem: { flex: 1, alignItems: 'center', gap: rs(3) },
@@ -266,6 +249,5 @@ const S = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  navIcon: { fontSize: FONT.xl },
   navLabel: { fontSize: FONT.xs, fontWeight: '600' },
 });

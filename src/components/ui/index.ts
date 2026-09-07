@@ -8,3 +8,5 @@ export { default as Skeleton, SkeletonCallRow, SkeletonContactRow, SkeletonProfi
 export { default as ErrorState, EmptyState, OfflineState, ErrorBanner, SuccessBanner } from './ErrorState';
 export { default as CallRow } from './CallRow';
 export { default as ContactRow } from './ContactRow';
+export { default as Icon, ICONS } from './Icon';
+export type { IconName } from './Icon';

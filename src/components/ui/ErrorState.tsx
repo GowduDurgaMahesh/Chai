@@ -3,12 +3,13 @@ import {
   View, Text, TouchableOpacity, StyleSheet, ViewStyle,
 } from 'react-native';
 import { useTheme } from '../../constants/theme';
+import { Icon, ICONS } from './index';
 import { SPACING, FONT, RADIUS, TOUCH, rw, rs } from '../../constants/responsive';
 
 interface ErrorStateProps {
   title?: string;
   message?: string;
-  emoji?: string;
+  iconName?: any;
   onRetry?: () => void;
   retryLabel?: string;
   style?: ViewStyle;
@@ -17,7 +18,7 @@ interface ErrorStateProps {
 export default function ErrorState({
   title = 'Something went wrong',
   message = 'An unexpected error occurred. Please try again.',
-  emoji = '⚠️',
+  iconName,
   onRetry,
   retryLabel = 'Try Again',
   style,
@@ -25,90 +26,104 @@ export default function ErrorState({
   const T = useTheme();
 
   return (
-    <View style={[styles.container, style]}>
-      <View style={[styles.iconBox, { backgroundColor: T.endRed + '12' }]}>
-        <Text style={styles.emoji}>{emoji}</Text>
+    <View style={[S.container, style]}>
+      <View style={[S.iconBox, { backgroundColor: T.endRed + '12' }]}>
+        <Icon name={iconName || ICONS.warning} size={32} color={T.endRed} />
       </View>
-      <Text style={[styles.title, { color: T.textPrimary }]}>{title}</Text>
-      <Text style={[styles.message, { color: T.textMuted }]}>{message}</Text>
+      <Text style={[S.title, { color: T.textPrimary }]}>{title}</Text>
+      <Text style={[S.message, { color: T.textMuted }]}>{message}</Text>
       {onRetry && (
         <TouchableOpacity
-          style={[styles.retryBtn, { backgroundColor: T.answerGreen }]}
+          style={[S.retryBtn, { backgroundColor: T.answerGreen }]}
           onPress={onRetry}
           activeOpacity={0.85}
+          accessibilityLabel={retryLabel}
+          accessibilityRole="button"
         >
-          <Text style={styles.retryText}>{retryLabel}</Text>
+          <Icon name={ICONS.refresh} size={16} color="#FFF" />
+          <Text style={S.retryText}>{retryLabel}</Text>
         </TouchableOpacity>
       )}
     </View>
   );
 }
 
-// ─── Empty state ────────────────────────────────────────────────────────────────
+// ─── Empty state ──────────────────────────────────────────────────────────────
 interface EmptyStateProps {
   title: string;
   message?: string;
   emoji?: string;
+  iconName?: any;
   actionLabel?: string;
   onAction?: () => void;
   style?: ViewStyle;
 }
 
 export function EmptyState({
-  title, message, emoji = '📭',
+  title, message, emoji, iconName,
   actionLabel, onAction, style,
 }: EmptyStateProps) {
   const T = useTheme();
 
   return (
-    <View style={[styles.container, style]}>
-      <View style={[styles.iconBox, { backgroundColor: T.surface }]}>
-        <Text style={styles.emoji}>{emoji}</Text>
+    <View style={[S.container, style]}>
+      <View style={[S.iconBox, { backgroundColor: T.surface }]}>
+        {iconName ? (
+          <Icon name={iconName} size={32} color={T.textMuted} />
+        ) : emoji ? (
+          <Text style={{ fontSize: rw(32) }}>{emoji}</Text>
+        ) : (
+          <Icon name={ICONS.info} size={32} color={T.textMuted} />
+        )}
       </View>
-      <Text style={[styles.title, { color: T.textPrimary }]}>{title}</Text>
+      <Text style={[S.title, { color: T.textPrimary }]}>{title}</Text>
       {message && (
-        <Text style={[styles.message, { color: T.textMuted }]}>{message}</Text>
+        <Text style={[S.message, { color: T.textMuted }]}>{message}</Text>
       )}
       {onAction && actionLabel && (
         <TouchableOpacity
-          style={[styles.retryBtn, { backgroundColor: T.answerGreen }]}
+          style={[S.retryBtn, { backgroundColor: T.answerGreen }]}
           onPress={onAction}
           activeOpacity={0.85}
+          accessibilityLabel={actionLabel}
+          accessibilityRole="button"
         >
-          <Text style={styles.retryText}>{actionLabel}</Text>
+          <Text style={S.retryText}>{actionLabel}</Text>
         </TouchableOpacity>
       )}
     </View>
   );
 }
 
-// ─── Offline state ──────────────────────────────────────────────────────────────
+// ─── Offline state ────────────────────────────────────────────────────────────
 export function OfflineState({ onRetry }: { onRetry?: () => void }) {
   const T = useTheme();
-
   return (
-    <View style={[styles.container]}>
-      <View style={[styles.iconBox, { backgroundColor: T.surface }]}>
-        <Text style={styles.emoji}>📡</Text>
+    <View style={S.container}>
+      <View style={[S.iconBox, { backgroundColor: T.surface }]}>
+        <Icon name={ICONS.offline} size={32} color={T.textMuted} />
       </View>
-      <Text style={[styles.title, { color: T.textPrimary }]}>No Connection</Text>
-      <Text style={[styles.message, { color: T.textMuted }]}>
+      <Text style={[S.title, { color: T.textPrimary }]}>No Connection</Text>
+      <Text style={[S.message, { color: T.textMuted }]}>
         Check your internet connection and try again.
       </Text>
       {onRetry && (
         <TouchableOpacity
-          style={[styles.retryBtn, { backgroundColor: T.blue }]}
+          style={[S.retryBtn, { backgroundColor: T.blue }]}
           onPress={onRetry}
           activeOpacity={0.85}
+          accessibilityLabel="Retry"
+          accessibilityRole="button"
         >
-          <Text style={styles.retryText}>Retry</Text>
+          <Icon name={ICONS.refresh} size={16} color="#FFF" />
+          <Text style={S.retryText}>Retry</Text>
         </TouchableOpacity>
       )}
     </View>
   );
 }
 
-// ─── Inline error banner ─────────────────────────────────────────────────────────
+// ─── Inline error banner ──────────────────────────────────────────────────────
 interface ErrorBannerProps {
   message: string;
   onDismiss?: () => void;
@@ -118,46 +133,48 @@ interface ErrorBannerProps {
 export function ErrorBanner({ message, onDismiss, style }: ErrorBannerProps) {
   const T = useTheme();
   if (!message) return null;
-
   return (
     <View style={[
-      styles.banner,
+      S.banner,
       { backgroundColor: T.endRed + '14', borderColor: T.endRed + '35' },
       style,
     ]}>
-      <Text style={styles.bannerIcon}>⚠️</Text>
-      <Text style={[styles.bannerText, { color: T.endRed }]} numberOfLines={3}>
+      <Icon name={ICONS.warning} size={16} color={T.endRed} />
+      <Text style={[S.bannerText, { color: T.endRed }]} numberOfLines={3}>
         {message}
       </Text>
       {onDismiss && (
-        <TouchableOpacity onPress={onDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Text style={[styles.dismissIcon, { color: T.endRed }]}>✕</Text>
+        <TouchableOpacity
+          onPress={onDismiss}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityLabel="Dismiss error"
+        >
+          <Icon name={ICONS.close} size={16} color={T.endRed} />
         </TouchableOpacity>
       )}
     </View>
   );
 }
 
-// ─── Success banner ────────────────────────────────────────────────────────────
+// ─── Success banner ───────────────────────────────────────────────────────────
 export function SuccessBanner({ message, style }: { message: string; style?: ViewStyle }) {
   const T = useTheme();
   if (!message) return null;
-
   return (
     <View style={[
-      styles.banner,
+      S.banner,
       { backgroundColor: T.answerGreen + '14', borderColor: T.answerGreen + '35' },
       style,
     ]}>
-      <Text style={styles.bannerIcon}>✅</Text>
-      <Text style={[styles.bannerText, { color: T.answerGreen }]} numberOfLines={2}>
+      <Icon name={ICONS.check} size={16} color={T.answerGreen} />
+      <Text style={[S.bannerText, { color: T.answerGreen }]} numberOfLines={2}>
         {message}
       </Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const S = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -166,49 +183,25 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
   },
   iconBox: {
-    width: rw(72),
-    height: rw(72),
-    borderRadius: rw(36),
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACING.sm,
+    width: rw(72), height: rw(72), borderRadius: rw(36),
+    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm,
   },
-  emoji: { fontSize: rw(32) },
-  title: {
-    fontSize: FONT.lg,
-    fontWeight: '600',
-    textAlign: 'center',
-    letterSpacing: -0.2,
-  },
-  message: {
-    fontSize: FONT.sm,
-    textAlign: 'center',
-    lineHeight: rs(20),
-  },
+  title: { fontSize: FONT.lg, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
+  message: { fontSize: FONT.sm, textAlign: 'center', lineHeight: rs(20) },
   retryBtn: {
     marginTop: SPACING.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.md,
     borderRadius: RADIUS.pill,
     minHeight: TOUCH.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 2,
   },
-  retryText: {
-    color: '#FFF',
-    fontSize: FONT.md,
-    fontWeight: '600',
-  },
+  retryText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
   banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: SPACING.md,
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
+    borderRadius: RADIUS.md, borderWidth: 1, padding: SPACING.md,
   },
-  bannerIcon: { fontSize: FONT.md, flexShrink: 0 },
   bannerText: { flex: 1, fontSize: FONT.sm, fontWeight: '500' },
-  dismissIcon: { fontSize: FONT.sm, fontWeight: '600', flexShrink: 0 },
 });

@@ -10,6 +10,7 @@ import { useTheme, useThemeMode, ThemeMode } from '../constants/theme';
 import { supabase, signOut } from '../services/supabase';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { useBottomSheet } from '../utils/animations';
+import { Icon, ICONS } from '../components/ui';
 
 const APP_LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -118,40 +119,30 @@ export default function SettingsScreen() {
   const getLangLabel = (code: string, list: typeof APP_LANGUAGES) =>
     list.find(l => l.code === code)?.label.split(' — ')[0] || 'English';
 
-  // ─── Language Modal with animated bottom sheet ──────────────────────────────
   const LangModal = ({
     visible, onClose, title, languages, selected, onSelect, sheet,
   }: LangModalProps) => (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent>
-      {/* Backdrop */}
       <Animated.View
         style={[S.modalOverlay, { opacity: sheet.backdropOpacity }]}
         pointerEvents="none"
       />
-      {/* Tap outside to close */}
       <TouchableOpacity
         style={StyleSheet.absoluteFill}
         activeOpacity={1}
         onPress={() => sheet.close(onClose)}
       />
-      {/* Sheet */}
       <Animated.View style={[
         S.modalSheet,
         { backgroundColor: T.navBg },
         { transform: [{ translateY: sheet.translateY }] },
       ]}>
         <SafeAreaView edges={['bottom']}>
-          {/* Handle */}
           <View style={S.handleWrapper}>
             <View style={[S.handle, { backgroundColor: T.divider }]} />
           </View>
-          {/* Title */}
           <Text style={[S.modalTitle, { color: T.textPrimary }]}>{title}</Text>
-          {/* List */}
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-          >
+          <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
             {languages.map((lang, index) => {
               const isSelected = selected === lang.code;
               return (
@@ -176,7 +167,7 @@ export default function SettingsScreen() {
                     {lang.label}
                   </Text>
                   {isSelected && (
-                    <Text style={[S.checkmark, { color: T.answerGreen }]}>✓</Text>
+                    <Icon name={ICONS.save} size={18} color={T.answerGreen} />
                   )}
                 </TouchableOpacity>
               );
@@ -188,12 +179,16 @@ export default function SettingsScreen() {
     </Modal>
   );
 
-  // ─── Setting row ────────────────────────────────────────────────────────────
   const SettingRow = ({
-    icon, label, sub, onPress, danger, noArrow,
+    iconName, label, sub, onPress, danger, noArrow, iconBg,
   }: {
-    icon: string; label: string; sub?: string;
-    onPress?: () => void; danger?: boolean; noArrow?: boolean;
+    iconName: any;
+    label: string;
+    sub?: string;
+    onPress?: () => void;
+    danger?: boolean;
+    noArrow?: boolean;
+    iconBg?: string;
   }) => (
     <TouchableOpacity
       style={[S.row, { borderBottomColor: T.divider }]}
@@ -202,17 +197,25 @@ export default function SettingsScreen() {
       hitSlop={HIT_SLOP}
     >
       <View style={[S.rowIcon, {
-        backgroundColor: danger ? T.endRed + '18' : T.answerGreen + '14',
+        backgroundColor: iconBg || (danger ? T.endRed + '18' : T.answerGreen + '14'),
       }]}>
-        <Text style={S.rowIconText}>{icon}</Text>
+        <Icon
+          name={iconName}
+          size={18}
+          color={danger ? T.endRed : T.answerGreen}
+        />
       </View>
       <View style={S.rowContent}>
         <Text style={[S.rowLabel, { color: danger ? T.endRed : T.textPrimary }]} numberOfLines={1}>
           {label}
         </Text>
-        {sub && <Text style={[S.rowSub, { color: T.textMuted }]} numberOfLines={1}>{sub}</Text>}
+        {sub && (
+          <Text style={[S.rowSub, { color: T.textMuted }]} numberOfLines={1}>{sub}</Text>
+        )}
       </View>
-      {!noArrow && <Text style={[S.rowArrow, { color: T.textMuted }]}>›</Text>}
+      {!noArrow && (
+        <Icon name={ICONS.forward} size={18} color={T.textMuted} />
+      )}
     </TouchableOpacity>
   );
 
@@ -228,8 +231,13 @@ export default function SettingsScreen() {
 
       {/* Header */}
       <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
-          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={S.backBtn}
+          hitSlop={HIT_SLOP}
+          accessibilityLabel="Go back"
+        >
+          <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>Settings</Text>
         <View style={S.backBtn} />
@@ -258,6 +266,7 @@ export default function SettingsScreen() {
             onPress={() => navigation.navigate('EditProfile')}
             activeOpacity={0.8}
             hitSlop={HIT_SLOP}
+            accessibilityLabel="Edit profile"
           >
             <Text style={[S.editBtnText, { color: T.answerGreen }]}>Edit</Text>
           </TouchableOpacity>
@@ -268,8 +277,17 @@ export default function SettingsScreen() {
         {/* Account */}
         <View style={[S.section, { backgroundColor: T.navBg }]}>
           <Text style={[S.sectionHeader, { color: T.textMuted }]}>ACCOUNT</Text>
-          <SettingRow icon="👤" label="Edit Profile" onPress={() => navigation.navigate('EditProfile')} />
-          <SettingRow icon="💳" label="Subscription" sub="Free Plan" onPress={() => navigation.navigate('Subscription')} />
+          <SettingRow
+            iconName={ICONS.person}
+            label="Edit Profile"
+            onPress={() => navigation.navigate('EditProfile')}
+          />
+          <SettingRow
+            iconName={ICONS.subscription}
+            label="Subscription"
+            sub="Free Plan"
+            onPress={() => navigation.navigate('Subscription')}
+          />
         </View>
 
         <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
@@ -278,12 +296,17 @@ export default function SettingsScreen() {
         <View style={[S.section, { backgroundColor: T.navBg }]}>
           <Text style={[S.sectionHeader, { color: T.textMuted }]}>PREFERENCES</Text>
 
-          <SettingRow icon="🔔" label="Ringtone" sub="Default" onPress={() => navigation.navigate('Ringtone')} />
+          <SettingRow
+            iconName={ICONS.ringtone}
+            label="Ringtone"
+            sub="Default"
+            onPress={() => navigation.navigate('Ringtone')}
+          />
 
           {/* Appearance */}
           <View style={[S.row, { borderBottomColor: T.divider }]}>
             <View style={[S.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
-              <Text style={S.rowIconText}>🎨</Text>
+              <Icon name={ICONS.appearance} size={18} color={T.answerGreen} />
             </View>
             <View style={S.rowContent}>
               <Text style={[S.rowLabel, { color: T.textPrimary }]}>Appearance</Text>
@@ -292,22 +315,26 @@ export default function SettingsScreen() {
               </Text>
             </View>
             <View style={S.themeToggle}>
-              {(['light', 'dark', 'system'] as ThemeMode[]).map(m => (
+              {([
+                { key: 'light', iconName: 'sunny-outline', label: 'Light' },
+                { key: 'dark',  iconName: 'moon-outline',  label: 'Dark' },
+                { key: 'system',iconName: 'contrast-outline', label: 'Auto' },
+              ] as { key: ThemeMode; iconName: any; label: string }[]).map(m => (
                 <TouchableOpacity
-                  key={m}
+                  key={m.key}
                   style={[
                     S.themeBtn,
-                    { backgroundColor: mode === m ? T.answerGreen : T.surface },
+                    { backgroundColor: mode === m.key ? T.answerGreen : T.surface },
                   ]}
-                  onPress={() => setMode(m)}
+                  onPress={() => setMode(m.key)}
                   activeOpacity={0.8}
+                  accessibilityLabel={m.label}
                 >
-                  <Text style={[
-                    S.themeBtnText,
-                    { color: mode === m ? '#FFFFFF' : T.textSecondary },
-                  ]}>
-                    {m === 'system' ? 'Auto' : m === 'light' ? '☀️' : '🌙'}
-                  </Text>
+                  <Icon
+                    name={m.iconName}
+                    size={15}
+                    color={mode === m.key ? '#FFFFFF' : T.textSecondary}
+                  />
                 </TouchableOpacity>
               ))}
             </View>
@@ -320,7 +347,7 @@ export default function SettingsScreen() {
             activeOpacity={0.7}
           >
             <View style={[S.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
-              <Text style={S.rowIconText}>🌐</Text>
+              <Icon name={ICONS.language} size={18} color={T.answerGreen} />
             </View>
             <View style={S.rowContent}>
               <Text style={[S.rowLabel, { color: T.textPrimary }]}>App Language</Text>
@@ -328,7 +355,7 @@ export default function SettingsScreen() {
                 {getLangLabel(appLanguage, APP_LANGUAGES)}
               </Text>
             </View>
-            <Text style={[S.rowArrow, { color: T.textMuted }]}>›</Text>
+            <Icon name={ICONS.forward} size={18} color={T.textMuted} />
           </TouchableOpacity>
 
           {/* Call Language */}
@@ -338,7 +365,7 @@ export default function SettingsScreen() {
             activeOpacity={0.7}
           >
             <View style={[S.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
-              <Text style={S.rowIconText}>🗣️</Text>
+              <Icon name={ICONS.callLang} size={18} color={T.answerGreen} />
             </View>
             <View style={S.rowContent}>
               <Text style={[S.rowLabel, { color: T.textPrimary }]}>Call Language</Text>
@@ -346,7 +373,7 @@ export default function SettingsScreen() {
                 {getLangLabel(callLanguage, CALL_LANGUAGES)}
               </Text>
             </View>
-            <Text style={[S.rowArrow, { color: T.textMuted }]}>›</Text>
+            <Icon name={ICONS.forward} size={18} color={T.textMuted} />
           </TouchableOpacity>
         </View>
 
@@ -355,21 +382,34 @@ export default function SettingsScreen() {
         {/* Legal */}
         <View style={[S.section, { backgroundColor: T.navBg }]}>
           <Text style={[S.sectionHeader, { color: T.textMuted }]}>LEGAL & SUPPORT</Text>
-          <SettingRow icon="📄" label="Terms of Service" onPress={() => navigation.navigate('Terms')} />
-          <SettingRow icon="🛡️" label="Privacy Policy" onPress={() => navigation.navigate('Privacy')} />
+          <SettingRow
+            iconName={ICONS.terms}
+            label="Terms of Service"
+            onPress={() => navigation.navigate('Terms')}
+          />
+          <SettingRow
+            iconName={ICONS.privacy}
+            label="Privacy Policy"
+            onPress={() => navigation.navigate('Privacy')}
+          />
         </View>
 
         <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
 
         {/* Sign Out */}
         <View style={[S.section, { backgroundColor: T.navBg }]}>
-          <SettingRow icon="🚪" label="Sign Out" onPress={handleSignOut} danger noArrow />
+          <SettingRow
+            iconName={ICONS.signOut}
+            label="Sign Out"
+            onPress={handleSignOut}
+            danger
+            noArrow
+          />
         </View>
 
         <SafeAreaView edges={['bottom']} style={S.bottomPad} />
       </ScrollView>
 
-      {/* Language Modals */}
       <LangModal
         visible={showAppLangModal}
         onClose={() => setShowAppLangModal(false)}
@@ -394,9 +434,11 @@ export default function SettingsScreen() {
 
 const S = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1 },
-  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
-  backIcon: { fontSize: FONT.xxl },
+  header: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+  },
+  backBtn: { width: TOUCH.sm, alignItems: 'flex-start', justifyContent: 'center' },
   headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
   scrollContent: { flexGrow: 1 },
   profileCard: { flexDirection: 'row', alignItems: 'center', padding: SPACING.xl, gap: SPACING.md },
@@ -414,45 +456,23 @@ const S = StyleSheet.create({
   sectionHeader: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 0.8, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: rs(6) },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1, gap: SPACING.md, minHeight: TOUCH.md },
   rowIcon: { width: rw(34), height: rw(34), borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  rowIconText: { fontSize: FONT.lg },
   rowContent: { flex: 1, minWidth: 0 },
   rowLabel: { fontSize: FONT.md },
   rowSub: { fontSize: FONT.sm, marginTop: rs(1) },
-  rowArrow: { fontSize: FONT.xxl, flexShrink: 0 },
   themeToggle: { flexDirection: 'row', gap: rs(4) },
-  themeBtn: { paddingHorizontal: SPACING.sm, paddingVertical: rs(6), borderRadius: RADIUS.sm, minWidth: rs(40), alignItems: 'center' },
-  themeBtnText: { fontSize: FONT.xs, fontWeight: '600' },
-
-  // Modal
-  modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
+  themeBtn: { width: rs(34), height: rs(34), borderRadius: rs(8), alignItems: 'center', justifyContent: 'center' },
+  modalOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
   modalSheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    borderTopLeftRadius: RADIUS.xl,
-    borderTopRightRadius: RADIUS.xl,
-    paddingHorizontal: SPACING.xl,
-    maxHeight: '75%',
-    elevation: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
+    paddingHorizontal: SPACING.xl, maxHeight: '75%',
+    elevation: 20, shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.15, shadowRadius: 20,
   },
   handleWrapper: { alignItems: 'center', paddingVertical: SPACING.md },
   handle: { width: rw(36), height: rs(4), borderRadius: rs(2) },
   modalTitle: { fontSize: FONT.xl, fontWeight: '700', marginBottom: SPACING.lg, letterSpacing: -0.3 },
-  langRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: SPACING.lg,
-    minHeight: TOUCH.md,
-  },
+  langRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: SPACING.lg, minHeight: TOUCH.md },
   langLabel: { flex: 1, fontSize: FONT.md },
-  checkmark: { fontSize: FONT.xl, fontWeight: '700' },
   bottomPad: { height: SPACING.xl },
 });

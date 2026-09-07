@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme, getAvatarColor } from '../../constants/theme';
 import { SPACING, FONT, TOUCH, HIT_SLOP, rw, rs } from '../../constants/responsive';
+import { Icon, ICONS } from './index';
 
 interface ContactRowProps {
   id: string;
@@ -51,8 +52,10 @@ const ContactRow = memo(function ContactRow({
         onPress={onEditPress}
         activeOpacity={0.7}
         hitSlop={HIT_SLOP}
+        accessibilityLabel={`Edit ${name}`}
+        accessibilityRole="button"
       >
-        <Text style={S.editIcon}>✏️</Text>
+        <Icon name={ICONS.edit} size={15} color={T.textSecondary} />
       </TouchableOpacity>
     </TouchableOpacity>
   );
@@ -87,5 +90,4 @@ const S = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  editIcon: { fontSize: FONT.sm },
 });

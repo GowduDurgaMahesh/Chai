@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { supabase, updateUserProfile } from '../services/supabase';
-import { Button, Input } from '../components/ui';
+import { Button, Input, Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { SHADOW } from '../constants/design';
 
@@ -90,12 +90,20 @@ export default function EditProfileScreen() {
 
   return (
     <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={T.isDark ? 'light-content' : 'dark-content'} backgroundColor={T.bg} />
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.bg}
+      />
 
       {/* Header */}
       <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={S.headerBtn} hitSlop={HIT_SLOP}>
-          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={S.headerBtn}
+          hitSlop={HIT_SLOP}
+          accessibilityLabel="Go back"
+        >
+          <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>Edit Profile</Text>
         <TouchableOpacity
@@ -103,6 +111,7 @@ export default function EditProfileScreen() {
           style={S.headerBtn}
           disabled={loading}
           hitSlop={HIT_SLOP}
+          accessibilityLabel="Save profile"
         >
           <Text style={[S.saveText, { color: loading ? T.textMuted : T.answerGreen }]}>
             {loading ? 'Saving…' : 'Save'}
@@ -124,10 +133,10 @@ export default function EditProfileScreen() {
             <View style={[S.avatar, { backgroundColor: avatarColor, ...SHADOW.colored(avatarColor) }]}>
               <Text style={S.avatarText}>{initials}</Text>
               <View style={[S.cameraBadge, { backgroundColor: T.answerGreen, borderColor: T.bg }]}>
-                <Text style={S.cameraIcon}>📷</Text>
+                <Icon name={ICONS.camera} size={11} color="#FFF" />
               </View>
             </View>
-            <TouchableOpacity hitSlop={HIT_SLOP}>
+            <TouchableOpacity hitSlop={HIT_SLOP} accessibilityLabel="Change photo">
               <Text style={[S.changePhotoText, { color: T.blue }]}>Change photo</Text>
             </TouchableOpacity>
           </View>
@@ -143,7 +152,6 @@ export default function EditProfileScreen() {
               returnKeyType="next"
               error={errors.name}
             />
-
             <Input
               label="AGE"
               value={age}
@@ -159,7 +167,6 @@ export default function EditProfileScreen() {
               returnKeyType="done"
               error={errors.age}
             />
-
             <Input
               label="EMAIL ADDRESS"
               value={email}
@@ -170,7 +177,6 @@ export default function EditProfileScreen() {
             <Text style={[S.helperText, { color: T.textMuted }]}>
               Email address cannot be changed
             </Text>
-
             <TouchableOpacity
               style={S.changePasswordBtn}
               onPress={() => navigation.navigate('ForgotPassword')}
@@ -180,7 +186,6 @@ export default function EditProfileScreen() {
                 Change password →
               </Text>
             </TouchableOpacity>
-
             <Button
               label="Save Changes"
               onPress={handleSave}
@@ -205,7 +210,7 @@ export default function EditProfileScreen() {
             }],
           },
         ]}>
-          <Text style={S.toastIcon}>✅</Text>
+          <Icon name={ICONS.check} size={18} color="#FFF" />
           <Text style={S.toastText}>Profile updated successfully</Text>
         </Animated.View>
       )}
@@ -217,64 +222,33 @@ const S = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
   headerBtn: { width: 52, alignItems: 'flex-start', justifyContent: 'center' },
-  backIcon: { fontSize: FONT.xxl },
   headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center' },
   saveText: { fontSize: FONT.md, fontWeight: '600' },
   scroll: { padding: SPACING.xl, paddingBottom: SPACING.xxxl },
-  avatarSection: {
-    alignItems: 'center',
-    marginBottom: SPACING.xxl,
-    gap: SPACING.md,
-  },
+  avatarSection: { alignItems: 'center', marginBottom: SPACING.xxl, gap: SPACING.md },
   avatar: {
-    width: rw(96),
-    height: rw(96),
-    borderRadius: rw(48),
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: rw(96), height: rw(96), borderRadius: rw(48),
+    alignItems: 'center', justifyContent: 'center',
   },
   avatarText: { color: '#FFF', fontSize: FONT.xxxl, fontWeight: '700' },
   cameraBadge: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: rw(30),
-    height: rw(30),
-    borderRadius: rw(15),
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2.5,
+    position: 'absolute', bottom: 0, right: 0,
+    width: rw(28), height: rw(28), borderRadius: rw(14),
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2.5,
   },
-  cameraIcon: { fontSize: FONT.sm },
   changePhotoText: { fontSize: FONT.sm, fontWeight: '500' },
   form: { gap: SPACING.md },
-  helperText: {
-    fontSize: FONT.xs,
-    marginTop: -SPACING.sm,
-    marginLeft: rs(2),
-  },
+  helperText: { fontSize: FONT.xs, marginTop: -SPACING.sm, marginLeft: rs(2) },
   changePasswordBtn: { paddingVertical: SPACING.xs },
   changePasswordText: { fontSize: FONT.md, fontWeight: '500' },
   toast: {
-    position: 'absolute',
-    bottom: SPACING.xxxl,
-    left: SPACING.xl,
-    right: SPACING.xl,
-    borderRadius: RADIUS.md,
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    elevation: 8,
+    position: 'absolute', bottom: SPACING.xxxl, left: SPACING.xl, right: SPACING.xl,
+    borderRadius: RADIUS.md, paddingVertical: SPACING.md, paddingHorizontal: SPACING.lg,
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, elevation: 8,
   },
-  toastIcon: { fontSize: FONT.lg },
   toastText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '600', flex: 1 },
 });
