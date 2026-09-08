@@ -7,8 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { resetPassword } from '../services/supabase';
 import { useTheme } from '../constants/theme';
-import { Button, Input } from '../components/ui';
-import { SPACING, FONT, RADIUS, HIT_SLOP, rs, rw } from '../constants/responsive';
+import { Button, Input, Icon, ICONS } from '../components/ui';
+import { SPACING, FONT, RADIUS, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type Step = 'request' | 'sent';
 
@@ -20,16 +20,15 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
   const shakeAnim = useRef(new Animated.Value(0)).current;
 
   const shake = () => {
     Animated.sequence([
-      Animated.timing(shakeAnim, { toValue: 8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 8,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -8, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 6,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -6, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0,  duration: 60, useNativeDriver: true }),
     ]).start();
   };
 
@@ -58,7 +57,7 @@ export default function ForgotPasswordScreen() {
         <StatusBar barStyle={T.isDark ? 'light-content' : 'dark-content'} backgroundColor={T.bg} />
         <View style={S.successContainer}>
           <View style={[S.successIconBox, { backgroundColor: T.answerGreen + '18' }]}>
-            <Text style={S.successEmoji}>✅</Text>
+            <Icon name={ICONS.check} size={36} color={T.answerGreen} />
           </View>
           <Text style={[S.successTitle, { color: T.textPrimary }]}>Check your email</Text>
           <Text style={[S.successBody, { color: T.textSecondary }]}>
@@ -85,7 +84,7 @@ export default function ForgotPasswordScreen() {
       {/* Header */}
       <View style={[S.header, { borderBottomColor: T.divider }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
-          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
+          <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>Reset Password</Text>
         <View style={S.backBtn} />
@@ -98,7 +97,7 @@ export default function ForgotPasswordScreen() {
         {/* Icon */}
         <View style={S.iconSection}>
           <View style={[S.lockBox, { backgroundColor: T.answerGreen + '18' }]}>
-            <Text style={S.lockEmoji}>🔒</Text>
+            <Icon name={ICONS.lock} size={32} color={T.answerGreen} />
           </View>
           <Text style={[S.title, { color: T.textPrimary }]}>Forgot your password?</Text>
           <Text style={[S.subtitle, { color: T.textSecondary }]}>
@@ -118,22 +117,18 @@ export default function ForgotPasswordScreen() {
             error={error}
             autoFocus
           />
-
           <Button
             label="Send Reset Link"
             onPress={handleSend}
             loading={loading}
             disabled={loading}
           />
-
           <TouchableOpacity
             style={S.backToLogin}
             onPress={() => navigation.navigate('Login')}
             hitSlop={HIT_SLOP}
           >
-            <Text style={[S.backToLoginText, { color: T.blue }]}>
-              ← Back to Sign In
-            </Text>
+            <Text style={[S.backToLoginText, { color: T.blue }]}>← Back to Sign In</Text>
           </TouchableOpacity>
         </Animated.View>
       </KeyboardAvoidingView>
@@ -144,52 +139,33 @@ export default function ForgotPasswordScreen() {
 const S = StyleSheet.create({
   container: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
-  backBtn: { width: 40, alignItems: 'flex-start' },
-  backIcon: { fontSize: FONT.xxl },
+  backBtn: { width: 40, alignItems: 'flex-start', justifyContent: 'center' },
   headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center' },
   inner: { flex: 1, paddingHorizontal: SPACING.xxl },
   iconSection: {
-    alignItems: 'center',
-    paddingTop: SPACING.xxxl,
-    paddingBottom: SPACING.xxl,
-    gap: SPACING.md,
+    alignItems: 'center', paddingTop: SPACING.xxxl,
+    paddingBottom: SPACING.xxl, gap: SPACING.md,
   },
   lockBox: {
-    width: rw(72),
-    height: rw(72),
-    borderRadius: RADIUS.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACING.sm,
+    width: rw(72), height: rw(72), borderRadius: RADIUS.lg,
+    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm,
   },
-  lockEmoji: { fontSize: FONT.xxxl },
   title: { fontSize: FONT.xxl, fontWeight: '600', textAlign: 'center', letterSpacing: -0.3 },
   subtitle: { fontSize: FONT.md, textAlign: 'center', lineHeight: rs(22) },
   form: { gap: SPACING.md },
   backToLogin: { alignItems: 'center', paddingVertical: SPACING.md },
   backToLoginText: { fontSize: FONT.md, fontWeight: '500' },
   successContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.xxl,
-    gap: SPACING.lg,
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: SPACING.xxl, gap: SPACING.lg,
   },
   successIconBox: {
-    width: rw(80),
-    height: rw(80),
-    borderRadius: RADIUS.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACING.sm,
+    width: rw(80), height: rw(80), borderRadius: RADIUS.xl,
+    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm,
   },
-  successEmoji: { fontSize: FONT.display },
   successTitle: { fontSize: FONT.xxl, fontWeight: '700', textAlign: 'center', letterSpacing: -0.3 },
   successBody: { fontSize: FONT.md, textAlign: 'center', lineHeight: rs(24) },
   successActions: { width: '100%', gap: SPACING.md, marginTop: SPACING.sm },

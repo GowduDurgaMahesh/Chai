@@ -12,7 +12,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { cloneVoice } from '../services/elevenlabs';
 import { supabase } from '../services/supabase';
-import { Input, Chip } from '../components/ui';
+import { Input, Chip, Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type EditContactNav = NativeStackNavigationProp<RootStackParamList, 'EditContact'>;
@@ -37,7 +37,6 @@ export default function EditContactScreen() {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
-
   const shakeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => { loadContact(); }, [contactId]);
@@ -63,11 +62,11 @@ export default function EditContactScreen() {
 
   const shake = () => {
     Animated.sequence([
-      Animated.timing(shakeAnim, { toValue: 8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 8,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -8, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 6,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -6, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0,  duration: 60, useNativeDriver: true }),
     ]).start();
   };
 
@@ -140,8 +139,7 @@ export default function EditContactScreen() {
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete',
-          style: 'destructive',
+          text: 'Delete', style: 'destructive',
           onPress: async () => {
             try {
               await supabase.from('contacts').delete().eq('id', contactId);
@@ -173,10 +171,10 @@ export default function EditContactScreen() {
       {/* Header */}
       <View style={[S.header, { borderBottomColor: T.divider }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={HIT_SLOP}>
-          <Text style={[S.headerLink, { color: T.blue }]}>← Back</Text>
+          <Icon name={ICONS.back} size={22} color={T.blue} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>Edit Contact</Text>
-        <View style={{ width: 60 }} />
+        <View style={{ width: 44 }} />
       </View>
 
       <ScrollView
@@ -192,6 +190,7 @@ export default function EditContactScreen() {
         </View>
 
         <Animated.View style={[S.form, { transform: [{ translateX: shakeAnim }] }]}>
+
           {/* Name */}
           <Input
             label="CONTACT NAME"
@@ -233,25 +232,29 @@ export default function EditContactScreen() {
               ]}
               onPress={pickVoiceFile}
               activeOpacity={0.8}
+              accessibilityLabel="Upload voice file"
+              accessibilityRole="button"
             >
               <View style={[S.uploadIconBox, {
                 backgroundColor: voiceFile
                   ? T.answerGreen + '18'
                   : existingVoiceId ? T.blue + '18' : T.surface,
               }]}>
-                <Text style={S.uploadIcon}>
-                  {voiceFile ? '✅' : existingVoiceId ? '🎤' : '🎵'}
-                </Text>
+                <Icon
+                  name={voiceFile ? ICONS.check : existingVoiceId ? ICONS.mic2 : ICONS.upload}
+                  size={20}
+                  color={voiceFile ? T.answerGreen : existingVoiceId ? T.blue : T.textSecondary}
+                />
               </View>
               <View style={S.uploadInfo}>
                 <Text style={[S.uploadTitle, { color: T.textPrimary }]} numberOfLines={1}>
-                  {voiceFile ? voiceFile.name : existingVoiceId ? 'Voice cloned ✓' : 'Upload Voice File'}
+                  {voiceFile ? voiceFile.name : existingVoiceId ? 'Voice cloned' : 'Upload Voice File'}
                 </Text>
                 <Text style={[S.uploadSub, { color: T.textSecondary }]}>
                   {voiceFile ? 'Tap to change file' : 'MP3, M4A, WAV · Max 10MB'}
                 </Text>
               </View>
-              <Text style={[S.uploadArrow, { color: T.textMuted }]}>›</Text>
+              <Icon name={ICONS.forward} size={18} color={T.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -314,10 +317,11 @@ export default function EditContactScreen() {
               style={[S.deleteBtn, { borderColor: T.endRed }]}
               onPress={handleDelete}
               activeOpacity={0.8}
+              accessibilityLabel="Delete contact"
+              accessibilityRole="button"
             >
-              <Text style={[S.deleteBtnText, { color: T.endRed }]}>
-                Delete Contact
-              </Text>
+              <Icon name={ICONS.delete} size={18} color={T.endRed} />
+              <Text style={[S.deleteBtnText, { color: T.endRed }]}>Delete Contact</Text>
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -357,95 +361,54 @@ const S = StyleSheet.create({
   container: { flex: 1 },
   loader: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
-  headerLink: { fontSize: FONT.md, fontWeight: '500' },
   headerTitle: { fontSize: FONT.lg, fontWeight: '600' },
   scroll: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.sm },
   avatarSection: { alignItems: 'center', paddingVertical: SPACING.xl },
   avatar: {
-    width: rw(80),
-    height: rw(80),
-    borderRadius: rw(40),
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
+    width: rw(80), height: rw(80), borderRadius: rw(40),
+    alignItems: 'center', justifyContent: 'center', elevation: 4,
   },
   avatarText: { color: '#FFF', fontSize: FONT.xxxl, fontWeight: '300' },
   form: { gap: SPACING.lg },
-  fieldLabel: {
-    fontSize: FONT.xs,
-    fontWeight: '600',
-    letterSpacing: 1.2,
-    marginBottom: SPACING.xs,
-  },
+  fieldLabel: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 1.2, marginBottom: SPACING.xs },
   fieldSub: { fontSize: FONT.xs, marginBottom: SPACING.sm },
   errorText: { fontSize: FONT.xs, marginBottom: SPACING.sm },
   uploadBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    padding: SPACING.md,
-    gap: SPACING.md,
-    minHeight: TOUCH.lg,
+    flexDirection: 'row', alignItems: 'center',
+    borderRadius: RADIUS.md, borderWidth: 1.5,
+    padding: SPACING.md, gap: SPACING.md, minHeight: TOUCH.lg,
   },
   uploadIconBox: {
-    width: rw(40),
-    height: rw(40),
-    borderRadius: RADIUS.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+    width: rw(40), height: rw(40), borderRadius: RADIUS.sm,
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  uploadIcon: { fontSize: FONT.xl },
   uploadInfo: { flex: 1, minWidth: 0 },
   uploadTitle: { fontSize: FONT.md, fontWeight: '500' },
   uploadSub: { fontSize: FONT.xs, marginTop: rs(2) },
-  uploadArrow: { fontSize: FONT.xxl, flexShrink: 0 },
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.xs },
-  deleteSection: { marginTop: SPACING.xl, paddingTop: SPACING.xl, borderTopWidth: 1, borderTopColor: 'transparent' },
+  deleteSection: { marginTop: SPACING.xl },
   deleteBtn: {
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-    minHeight: TOUCH.md,
-    justifyContent: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: SPACING.sm, borderRadius: RADIUS.md, borderWidth: 1.5,
+    paddingVertical: SPACING.md, minHeight: TOUCH.md,
   },
   deleteBtnText: { fontSize: FONT.md, fontWeight: '500' },
   bottomSpacer: { height: rw(100) },
   bottomBar: {
-    flexDirection: 'row',
-    paddingHorizontal: SPACING.xl,
-    paddingBottom: SPACING.xl,
-    paddingTop: SPACING.lg,
-    borderTopWidth: 1,
-    gap: SPACING.md,
+    flexDirection: 'row', paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.xl, paddingTop: SPACING.lg, borderTopWidth: 1, gap: SPACING.md,
   },
   cancelBtn: {
-    flex: 1,
-    borderRadius: RADIUS.pill,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    minHeight: TOUCH.lg,
+    flex: 1, borderRadius: RADIUS.pill, paddingVertical: SPACING.md,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, minHeight: TOUCH.lg,
   },
   cancelText: { fontSize: FONT.md, fontWeight: '500' },
   submitBtn: {
-    flex: 2,
-    borderRadius: RADIUS.pill,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
-    minHeight: TOUCH.lg,
+    flex: 2, borderRadius: RADIUS.pill, paddingVertical: SPACING.md,
+    alignItems: 'center', justifyContent: 'center', elevation: 4, minHeight: TOUCH.lg,
   },
   submitText: { color: '#FFFFFF', fontSize: FONT.md, fontWeight: '600' },
   disabled: { opacity: 0.65 },

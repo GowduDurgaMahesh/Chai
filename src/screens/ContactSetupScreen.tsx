@@ -10,7 +10,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useTheme } from '../constants/theme';
 import { cloneVoice } from '../services/elevenlabs';
 import { supabase } from '../services/supabase';
-import { Input, Chip } from '../components/ui';
+import { Input, Chip, Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 const MOODS = ['Happy', 'Sad', 'Calm', 'Excited', 'Worried', 'Playful', 'Serious', 'Warm'];
@@ -28,16 +28,15 @@ export default function ContactSetupScreen() {
   const [voiceFile, setVoiceFile] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-
   const shakeAnim = useRef(new Animated.Value(0)).current;
 
   const shake = () => {
     Animated.sequence([
-      Animated.timing(shakeAnim, { toValue: 8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 8,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -8, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 6,  duration: 60, useNativeDriver: true }),
       Animated.timing(shakeAnim, { toValue: -6, duration: 60, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeAnim, { toValue: 0,  duration: 60, useNativeDriver: true }),
     ]).start();
   };
 
@@ -45,10 +44,8 @@ export default function ContactSetupScreen() {
     const e: Record<string, string> = {};
     if (!name.trim() || name.trim().length < 2)
       e.name = 'Contact name must be at least 2 characters';
-    if (!selectedMood)
-      e.mood = 'Please select a mood';
-    if (!selectedRelation)
-      e.relation = 'Please select a relation';
+    if (!selectedMood) e.mood = 'Please select a mood';
+    if (!selectedRelation) e.relation = 'Please select a relation';
     return e;
   };
 
@@ -73,11 +70,7 @@ export default function ContactSetupScreen() {
 
   const handleSave = async () => {
     const errs = validate();
-    if (Object.keys(errs).length) {
-      setErrors(errs);
-      shake();
-      return;
-    }
+    if (Object.keys(errs).length) { setErrors(errs); shake(); return; }
     setErrors({});
     setLoading(true);
     try {
@@ -118,10 +111,10 @@ export default function ContactSetupScreen() {
       {/* Header */}
       <View style={[S.header, { borderBottomColor: T.divider }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={HIT_SLOP}>
-          <Text style={[S.headerLink, { color: T.blue }]}>← Back</Text>
+          <Icon name={ICONS.back} size={22} color={T.blue} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>New Contact</Text>
-        <View style={{ width: 60 }} />
+        <View style={{ width: 44 }} />
       </View>
 
       <ScrollView
@@ -130,6 +123,7 @@ export default function ContactSetupScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Animated.View style={[S.form, { transform: [{ translateX: shakeAnim }] }]}>
+
           {/* Name */}
           <Input
             label="CONTACT NAME"
@@ -155,34 +149,44 @@ export default function ContactSetupScreen() {
           </Text>
 
           {/* Voice File */}
-          <Text style={[S.fieldLabel, { color: T.textSecondary }]}>VOICE FILE</Text>
-          <Text style={[S.fieldSub, { color: T.textMuted }]}>
-            Upload 30–60 sec audio for realistic voice cloning
-          </Text>
-          <TouchableOpacity
-            style={[
-              S.uploadBtn,
-              {
-                backgroundColor: T.surface,
-                borderColor: voiceFile ? T.answerGreen : T.divider,
-              },
-            ]}
-            onPress={pickVoiceFile}
-            activeOpacity={0.8}
-          >
-            <View style={[S.uploadIconBox, { backgroundColor: voiceFile ? T.answerGreen + '18' : T.surface }]}>
-              <Text style={S.uploadIcon}>{voiceFile ? '✅' : '🎵'}</Text>
-            </View>
-            <View style={S.uploadInfo}>
-              <Text style={[S.uploadTitle, { color: T.textPrimary }]} numberOfLines={1}>
-                {voiceFile ? voiceFile.name : 'Upload Voice File'}
-              </Text>
-              <Text style={[S.uploadSub, { color: T.textSecondary }]}>
-                {voiceFile ? 'Tap to change file' : 'MP3, M4A, WAV · Max 10MB'}
-              </Text>
-            </View>
-            <Text style={[S.uploadArrow, { color: T.textMuted }]}>›</Text>
-          </TouchableOpacity>
+          <View>
+            <Text style={[S.fieldLabel, { color: T.textSecondary }]}>VOICE FILE</Text>
+            <Text style={[S.fieldSub, { color: T.textMuted }]}>
+              Upload 30–60 sec audio for realistic voice cloning
+            </Text>
+            <TouchableOpacity
+              style={[
+                S.uploadBtn,
+                {
+                  backgroundColor: T.surface,
+                  borderColor: voiceFile ? T.answerGreen : T.divider,
+                },
+              ]}
+              onPress={pickVoiceFile}
+              activeOpacity={0.8}
+              accessibilityLabel="Upload voice file"
+              accessibilityRole="button"
+            >
+              <View style={[S.uploadIconBox, {
+                backgroundColor: voiceFile ? T.answerGreen + '18' : T.surface,
+              }]}>
+                <Icon
+                  name={voiceFile ? ICONS.check : ICONS.upload}
+                  size={20}
+                  color={voiceFile ? T.answerGreen : T.textSecondary}
+                />
+              </View>
+              <View style={S.uploadInfo}>
+                <Text style={[S.uploadTitle, { color: T.textPrimary }]} numberOfLines={1}>
+                  {voiceFile ? voiceFile.name : 'Upload Voice File'}
+                </Text>
+                <Text style={[S.uploadSub, { color: T.textSecondary }]}>
+                  {voiceFile ? 'Tap to change file' : 'MP3, M4A, WAV · Max 10MB'}
+                </Text>
+              </View>
+              <Icon name={ICONS.forward} size={18} color={T.textMuted} />
+            </TouchableOpacity>
+          </View>
 
           {/* Situation */}
           <Input
@@ -237,7 +241,6 @@ export default function ContactSetupScreen() {
             </View>
           </View>
         </Animated.View>
-
         <View style={S.bottomSpacer} />
       </ScrollView>
 
@@ -272,76 +275,42 @@ export default function ContactSetupScreen() {
 const S = StyleSheet.create({
   container: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderBottomWidth: 1,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
-  headerLink: { fontSize: FONT.md, fontWeight: '500' },
   headerTitle: { fontSize: FONT.lg, fontWeight: '600' },
   scroll: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.md },
   form: { gap: SPACING.lg },
   helperText: { fontSize: FONT.xs, marginTop: -SPACING.sm, marginLeft: rs(2) },
-  fieldLabel: {
-    fontSize: FONT.xs,
-    fontWeight: '600',
-    letterSpacing: 1.2,
-    marginBottom: SPACING.xs,
-  },
+  fieldLabel: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 1.2, marginBottom: SPACING.xs },
   fieldSub: { fontSize: FONT.xs, marginBottom: SPACING.sm },
   errorText: { fontSize: FONT.xs, marginBottom: SPACING.sm },
   uploadBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    padding: SPACING.md,
-    gap: SPACING.md,
-    minHeight: TOUCH.lg,
+    flexDirection: 'row', alignItems: 'center',
+    borderRadius: RADIUS.md, borderWidth: 1.5,
+    padding: SPACING.md, gap: SPACING.md, minHeight: TOUCH.lg,
   },
   uploadIconBox: {
-    width: rw(40),
-    height: rw(40),
-    borderRadius: RADIUS.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+    width: rw(40), height: rw(40), borderRadius: RADIUS.sm,
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  uploadIcon: { fontSize: FONT.xl },
   uploadInfo: { flex: 1, minWidth: 0 },
   uploadTitle: { fontSize: FONT.md, fontWeight: '500' },
   uploadSub: { fontSize: FONT.xs, marginTop: rs(2) },
-  uploadArrow: { fontSize: FONT.xxl, flexShrink: 0 },
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginTop: SPACING.xs },
   bottomSpacer: { height: rw(100) },
   bottomBar: {
-    flexDirection: 'row',
-    paddingHorizontal: SPACING.xl,
-    paddingBottom: SPACING.xl,
-    paddingTop: SPACING.lg,
-    borderTopWidth: 1,
-    gap: SPACING.md,
+    flexDirection: 'row', paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.xl, paddingTop: SPACING.lg, borderTopWidth: 1, gap: SPACING.md,
   },
   cancelBtn: {
-    flex: 1,
-    borderRadius: RADIUS.pill,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    minHeight: TOUCH.lg,
+    flex: 1, borderRadius: RADIUS.pill, paddingVertical: SPACING.md,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, minHeight: TOUCH.lg,
   },
   cancelText: { fontSize: FONT.md, fontWeight: '500' },
   submitBtn: {
-    flex: 2,
-    borderRadius: RADIUS.pill,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
-    minHeight: TOUCH.lg,
+    flex: 2, borderRadius: RADIUS.pill, paddingVertical: SPACING.md,
+    alignItems: 'center', justifyContent: 'center', elevation: 4, minHeight: TOUCH.lg,
   },
   submitText: { color: '#FFFFFF', fontSize: FONT.md, fontWeight: '600' },
   disabled: { opacity: 0.65 },
