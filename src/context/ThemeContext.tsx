@@ -22,23 +22,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>('light');
   const [loaded, setLoaded] = useState(false);
 
-  // Load saved preference on mount
+  // Load saved preference — default to 'light' if nothing saved
   useEffect(() => {
     AsyncStorage.getItem(THEME_KEY).then(saved => {
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setModeState(saved);
+      } else {
+        // First launch — explicitly save light as default
+        setModeState('light');
+        AsyncStorage.setItem(THEME_KEY, 'light');
       }
       setLoaded(true);
     });
   }, []);
 
-  // Save preference when changed
   const setMode = useCallback((newMode: ThemeMode) => {
     setModeState(newMode);
     AsyncStorage.setItem(THEME_KEY, newMode);
   }, []);
 
-  // Resolve actual theme based on mode + system
+  // Resolve actual theme
   const resolvedTheme: Theme = (() => {
     if (mode === 'system') {
       return systemScheme === 'dark' ? DARK : LIGHT;
@@ -46,7 +49,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return mode === 'dark' ? DARK : LIGHT;
   })();
 
-  // Don't render children until theme is loaded from storage
   if (!loaded) return null;
 
   return (

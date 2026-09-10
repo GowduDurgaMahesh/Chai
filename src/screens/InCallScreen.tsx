@@ -15,8 +15,8 @@ import { Icon, ICONS } from '../components/ui';
 type InCallRouteProp = RouteProp<RootStackParamList, 'InCall'>;
 
 const PLAN_LIMITS: Record<string, number> = {
-  free: 5 * 60,
-  pro: 15 * 60,
+  free:    5 * 60,
+  pro:     15 * 60,
   premium: 30 * 60,
 };
 
@@ -33,28 +33,36 @@ interface ControlBtnProps {
   active?: boolean;
   onPress: () => void;
   disabled?: boolean;
+  activeColor?: string;
 }
 
-function ControlBtn({ iconName, label, active, onPress, disabled }: ControlBtnProps) {
+function ControlBtn({ iconName, label, active, onPress, disabled, activeColor }: ControlBtnProps) {
+  const T = useTheme();
+  const bg = active
+    ? (activeColor ? activeColor + '22' : T.callSurfaceActive)
+    : T.callSurface;
+  const iconColor = active
+    ? (activeColor || T.answerGreen)
+    : T.callTextSub;
+
   return (
     <TouchableOpacity
       style={[
         S.controlBtn,
-        { backgroundColor: active ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.09)' },
+        {
+          backgroundColor: bg,
+          borderColor: active
+            ? (activeColor || T.answerGreen) + '40'
+            : T.callControlBorder,
+        },
         disabled && S.dimmed,
       ]}
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.7}
     >
-      <Icon
-        name={iconName}
-        size={22}
-        color={active ? '#FFFFFF' : 'rgba(255,255,255,0.65)'}
-      />
-      <Text style={[S.controlLabel, { color: active ? '#FFFFFF' : 'rgba(255,255,255,0.5)' }]}>
-        {label}
-      </Text>
+      <Icon name={iconName} size={22} color={iconColor} />
+      <Text style={[S.controlLabel, { color: T.callTextMuted }]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -119,8 +127,8 @@ export default function InCallScreen() {
     if (callState.phase === 'ai_speaking') {
       const pulse = Animated.loop(
         Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.08, duration: 600, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1.07, duration: 650, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1,    duration: 650, useNativeDriver: true }),
         ])
       );
       pulse.start();
@@ -129,9 +137,11 @@ export default function InCallScreen() {
   }, [callState.phase]);
 
   const isAISpeaking = callState.phase === 'ai_speaking';
-  const isDialing = callState.phase === 'dialing';
-  const isEnded = callState.phase === 'ended';
-  const timerColor = timeLeft <= 60 ? '#FF5252' : 'rgba(255,255,255,0.9)';
+  const isDialing    = callState.phase === 'dialing';
+  const isEnded      = callState.phase === 'ended';
+
+  // Timer color: red when < 60s remaining
+  const timerIsWarning = timeLeft <= 60 && !timeExpired;
 
   const handleEndCall = useCallback(async () => {
     await endCall();
@@ -139,33 +149,54 @@ export default function InCallScreen() {
   }, [endCall]);
 
   return (
-    <SafeAreaView style={S.container} edges={['top', 'bottom']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A0F1E" />
+    <SafeAreaView
+      style={[S.container, { backgroundColor: T.callBg }]}
+      edges={['top', 'bottom']}
+    >
+      <StatusBar
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.callBg}
+      />
 
-      {/* Timer */}
+      {/* ── Timer ── */}
       <View style={S.timerSection}>
         {timeExpired ? (
-          <Text style={S.expiredText}>Call Time Expired</Text>
+          <View style={[S.timerPill, { backgroundColor: T.endRed + '15' }]}>
+            <Text style={[S.timerText, { color: T.endRed }]}>Time Expired</Text>
+          </View>
         ) : (
-          <>
-            <View style={S.timerDot} />
-            <Text style={[S.timerText, { color: timerColor }]}>
+          <View style={[
+            S.timerPill,
+            {
+              backgroundColor: timerIsWarning
+                ? T.endRed + '12'
+                : T.callSurface,
+              borderColor: timerIsWarning
+                ? T.endRed + '30'
+                : T.callControlBorder,
+            },
+          ]}>
+            <View style={[S.timerDot, { backgroundColor: timerIsWarning ? T.endRed : T.callStatusDot }]} />
+            <Text style={[
+              S.timerText,
+              { color: timerIsWarning ? T.endRed : T.callText },
+            ]}>
               {formatCountdown(timeLeft)}
             </Text>
-          </>
+          </View>
         )}
         {isDialing && (
-          <Text style={S.dialingText}>Connecting...</Text>
+          <Text style={[S.dialingText, { color: T.callTextMuted }]}>Connecting...</Text>
         )}
       </View>
 
-      {/* Contact Info */}
+      {/* ── Contact Info ── */}
       <View style={S.contactSection}>
         <Animated.View style={[
           S.avatarWrapper,
           {
             shadowColor: avatarColor,
-            shadowOpacity: isAISpeaking ? 0.8 : 0.3,
+            shadowOpacity: isAISpeaking ? 0.35 : 0.15,
             transform: [{ scale: isAISpeaking ? pulseAnim : 1 }],
           },
         ]}>
@@ -179,18 +210,26 @@ export default function InCallScreen() {
           )}
         </Animated.View>
 
-        <Text style={S.contactName} numberOfLines={1}>
+        <Text style={[S.contactName, { color: T.callText }]} numberOfLines={1}>
           {contactName || persona.name}
         </Text>
-        <Text style={S.contactSub} numberOfLines={2}>
+        <Text style={[S.contactSub, { color: T.callTextMuted }]} numberOfLines={2}>
           {persona.label}
           {callState.currentTranscript
-            ? ` · ${callState.currentTranscript.slice(0, 30)}...`
+            ? ` · ${callState.currentTranscript.slice(0, 35)}...`
             : ` · ${situation.label}`}
         </Text>
+
+        {/* AI speaking indicator */}
+        {isAISpeaking && (
+          <View style={[S.speakingBadge, { backgroundColor: T.answerGreen + '18', borderColor: T.answerGreen + '30' }]}>
+            <View style={[S.speakingDot, { backgroundColor: T.answerGreen }]} />
+            <Text style={[S.speakingLabel, { color: T.answerGreen }]}>Speaking</Text>
+          </View>
+        )}
       </View>
 
-      {/* Controls */}
+      {/* ── Controls ── */}
       {!isDialing && !isEnded && (
         <View style={S.controlsSection}>
           <View style={S.controlRow}>
@@ -199,6 +238,7 @@ export default function InCallScreen() {
               label={isMuted ? 'Unmute' : 'Mute'}
               active={isMuted}
               onPress={() => setIsMuted(!isMuted)}
+              activeColor={T.endRed}
             />
             <ControlBtn
               iconName={ICONS.hold}
@@ -215,50 +255,56 @@ export default function InCallScreen() {
           </View>
 
           {/* Voice toggle */}
-          <View style={S.voiceRow}>
-            <TouchableOpacity
-              style={[S.voiceToggle, {
-                borderColor: isFemaleVoice ? '#4285F4' : '#00C853',
-              }]}
-              onPress={() => setIsFemaleVoice(!isFemaleVoice)}
-              activeOpacity={0.8}
-            >
-              <Icon name={ICONS.voice} size={16} color="#FFF" />
-              <Text style={S.voiceToggleText}>
-                AI Voice: {isFemaleVoice ? 'Female' : 'Male'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={[S.voiceToggle, {
+              backgroundColor: T.callSurface,
+              borderColor: T.callControlBorder,
+            }]}
+            onPress={() => setIsFemaleVoice(!isFemaleVoice)}
+            activeOpacity={0.8}
+          >
+            <Icon name={ICONS.voice} size={15} color={T.callTextSub} />
+            <Text style={[S.voiceToggleText, { color: T.callTextSub }]}>
+              AI Voice: {isFemaleVoice ? 'Female' : 'Male'}
+            </Text>
+            <Icon name={ICONS.forward} size={14} color={T.callTextMuted} />
+          </TouchableOpacity>
 
           {/* Two-way mic */}
           {callType === 'talk' && callState.phase === 'user_turn' && (
             <TouchableOpacity
-              style={S.micButton}
+              style={[S.micButton, {
+                borderColor: T.blue + '50',
+                backgroundColor: T.blue + '0D',
+              }]}
               onPressIn={startUserSpeaking}
               onPressOut={stopUserSpeaking}
               activeOpacity={0.8}
               accessibilityLabel="Hold to speak"
             >
-              <Icon name={ICONS.mic} size={20} color="#60A5FA" />
-              <Text style={[S.micLabel, { color: '#60A5FA' }]}>Hold to speak</Text>
+              <Icon name={ICONS.mic} size={20} color={T.blue} />
+              <Text style={[S.micLabel, { color: T.blue }]}>Hold to speak</Text>
             </TouchableOpacity>
           )}
 
           {callType === 'talk' && callState.phase === 'user_speaking' && (
             <TouchableOpacity
-              style={[S.micButton, S.micButtonActive]}
+              style={[S.micButton, S.micButtonActive, {
+                borderColor: T.answerGreen + '50',
+                backgroundColor: T.answerGreen + '0D',
+              }]}
               onPressOut={stopUserSpeaking}
               activeOpacity={0.8}
               accessibilityLabel="Release to send"
             >
-              <Icon name={ICONS.mic} size={20} color="#00C853" />
-              <Text style={[S.micLabel, { color: '#00C853' }]}>Release to send</Text>
+              <Icon name={ICONS.mic} size={20} color={T.answerGreen} />
+              <Text style={[S.micLabel, { color: T.answerGreen }]}>Release to send</Text>
             </TouchableOpacity>
           )}
         </View>
       )}
 
-      {/* End Call */}
+      {/* ── End Call ── */}
       <View style={S.endCallSection}>
         {!isEnded ? (
           <TouchableOpacity
@@ -268,99 +314,181 @@ export default function InCallScreen() {
             accessibilityLabel="End call"
             accessibilityRole="button"
           >
-            <Icon name={ICONS.callEnd} size={28} color="#FFF" style={{ transform: [{ rotate: '135deg' }] }} />
+            <Icon
+              name={ICONS.callEnd}
+              size={26}
+              color="#FFF"
+              style={{ transform: [{ rotate: '135deg' }] }}
+            />
           </TouchableOpacity>
         ) : (
-          <Text style={S.endedText}>
-            {timeExpired ? 'Time Expired' : 'Call ended'}
-          </Text>
+          <View style={[S.endedPill, { backgroundColor: T.callSurface }]}>
+            <Text style={[S.endedText, { color: T.callTextMuted }]}>
+              {timeExpired ? 'Time Expired' : 'Call ended'}
+            </Text>
+          </View>
         )}
       </View>
     </SafeAreaView>
   );
 }
 
+const AVATAR_SIZE = rw(110);
+
 const S = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0A0F1E', alignItems: 'center' },
+  container: { flex: 1, alignItems: 'center' },
+
+  // Timer
   timerSection: {
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.xs,
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
+  timerPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.sm,
     gap: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: rs(6),
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
   },
-  timerDot: { width: rs(8), height: rs(8), borderRadius: rs(4), backgroundColor: '#00C853' },
-  timerText: { fontSize: FONT.xl, fontWeight: '300', letterSpacing: rs(2) },
-  dialingText: { color: 'rgba(255,255,255,0.5)', fontSize: FONT.sm },
-  expiredText: { color: '#FF5252', fontSize: FONT.lg, fontWeight: '500' },
+  timerDot: { width: rs(7), height: rs(7), borderRadius: rs(4) },
+  timerText: {
+    fontSize: FONT.lg,
+    fontWeight: '300',
+    letterSpacing: rs(1),
+    fontVariant: ['tabular-nums'] as any,
+  },
+  dialingText: { fontSize: FONT.sm },
+
+  // Contact
   contactSection: {
-    alignItems: 'center',
     flex: 1,
+    alignItems: 'center',
     justifyContent: 'center',
-    paddingBottom: SPACING.xl,
-    gap: SPACING.sm,
     paddingHorizontal: SPACING.xl,
+    gap: SPACING.sm,
   },
   avatarWrapper: {
     position: 'relative',
     shadowOffset: { width: 0, height: 0 },
-    shadowRadius: rw(20),
-    elevation: 12,
+    shadowRadius: rw(16),
+    elevation: 8,
     marginBottom: SPACING.sm,
   },
   avatar: {
-    width: rw(120), height: rw(120), borderRadius: rw(60),
-    alignItems: 'center', justifyContent: 'center',
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: AVATAR_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  avatarText: { color: '#FFFFFF', fontSize: rw(48), fontWeight: '300' },
+  avatarText: { color: '#FFF', fontSize: rw(44), fontWeight: '300' },
   speakingRing: {
     position: 'absolute',
-    top: -rs(8), left: -rs(8), right: -rs(8), bottom: -rs(8),
-    borderRadius: rw(68), borderWidth: 2, opacity: 0.5,
+    top: -rs(6), left: -rs(6), right: -rs(6), bottom: -rs(6),
+    borderRadius: (AVATAR_SIZE + rs(12)) / 2,
+    borderWidth: 2,
+    opacity: 0.6,
   },
   contactName: {
-    fontSize: FONT.xxxl, fontWeight: '300', color: '#FFFFFF',
-    letterSpacing: -0.3, textAlign: 'center',
+    fontSize: FONT.xxl,
+    fontWeight: '400',
+    letterSpacing: -0.3,
+    textAlign: 'center',
   },
   contactSub: {
-    fontSize: FONT.sm, color: 'rgba(255,255,255,0.45)',
-    textAlign: 'center', lineHeight: rs(20),
+    fontSize: FONT.sm,
+    textAlign: 'center',
+    lineHeight: rs(20),
+    paddingHorizontal: SPACING.xl,
   },
+  speakingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: rs(4),
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    marginTop: SPACING.xs,
+  },
+  speakingDot: { width: rs(6), height: rs(6), borderRadius: rs(3) },
+  speakingLabel: { fontSize: FONT.xs, fontWeight: '600' },
+
+  // Controls
   controlsSection: {
-    width: '100%', paddingHorizontal: SPACING.xxl,
-    gap: SPACING.lg, paddingBottom: SPACING.lg,
+    width: '100%',
+    paddingHorizontal: SPACING.xl,
+    gap: SPACING.md,
+    paddingBottom: SPACING.md,
   },
-  controlRow: { flexDirection: 'row', justifyContent: 'space-between', gap: SPACING.md },
+  controlRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: SPACING.md,
+  },
   controlBtn: {
-    flex: 1, height: rw(72), borderRadius: RADIUS.lg,
-    alignItems: 'center', justifyContent: 'center', gap: rs(6),
+    flex: 1,
+    height: rw(68),
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: rs(5),
   },
   controlLabel: { fontSize: FONT.xs },
-  dimmed: { opacity: 0.3 },
-  voiceRow: { alignItems: 'center' },
+  dimmed: { opacity: 0.35 },
   voiceToggle: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm,
-    borderRadius: RADIUS.pill, borderWidth: 1.5,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    alignSelf: 'center',
   },
-  voiceToggleText: { color: '#FFFFFF', fontSize: FONT.sm, fontWeight: '500' },
+  voiceToggleText: { fontSize: FONT.sm, fontWeight: '500' },
   micButton: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: SPACING.sm, borderRadius: RADIUS.pill, paddingVertical: SPACING.md,
-    borderWidth: 1.5, borderColor: 'rgba(96,165,250,0.4)',
-    backgroundColor: 'rgba(96,165,250,0.1)', minHeight: TOUCH.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+    borderRadius: RADIUS.pill,
+    paddingVertical: SPACING.md,
+    borderWidth: 1.5,
+    minHeight: TOUCH.md,
   },
-  micButtonActive: {
-    borderColor: '#00C853', backgroundColor: 'rgba(0,200,83,0.1)',
-  },
+  micButtonActive: {},
   micLabel: { fontSize: FONT.sm, fontWeight: '500' },
-  endCallSection: { paddingBottom: SPACING.xxl, paddingTop: SPACING.sm, alignItems: 'center' },
-  endCallBtn: {
-    width: rw(72), height: rw(72), borderRadius: rw(36),
-    backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center',
-    elevation: 8, shadowColor: '#EF4444',
-    shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 12,
+
+  // End call
+  endCallSection: {
+    paddingBottom: SPACING.xxl,
+    paddingTop: SPACING.sm,
+    alignItems: 'center',
   },
-  endedText: { color: 'rgba(255,255,255,0.5)', fontSize: FONT.md },
+  endCallBtn: {
+    width: rw(68),
+    height: rw(68),
+    borderRadius: rw(34),
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#EF4444',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+  },
+  endedPill: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADIUS.pill,
+  },
+  endedText: { fontSize: FONT.md },
 });
