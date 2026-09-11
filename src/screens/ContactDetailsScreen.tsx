@@ -167,14 +167,7 @@ export default function ContactDetailsScreen() {
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>Contact</Text>
-        <TouchableOpacity
-          onPress={() => navigation.navigate('EditContact', { contactId })}
-          style={S.editBtn}
-          hitSlop={HIT_SLOP}
-          accessibilityLabel="Edit contact"
-        >
-          <Text style={[S.editText, { color: T.blue }]}>Edit</Text>
-        </TouchableOpacity>
+        <View style={S.editBtn}/>
       </View>
 
       <ScrollView
@@ -371,7 +364,6 @@ const S = StyleSheet.create({
   backBtn: { width: TOUCH.sm, alignItems: 'flex-start', justifyContent: 'center' },
   headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
   editBtn: { width: TOUCH.sm, alignItems: 'flex-end', justifyContent: 'center' },
-  editText: { fontSize: FONT.md, fontWeight: '500' },
   scrollContent: { flexGrow: 1 },
   profileSection: { alignItems: 'center', paddingTop: SPACING.xxxl, paddingBottom: SPACING.xl, paddingHorizontal: SPACING.xl, gap: SPACING.sm },
   avatar: { width: rw(96), height: rw(96), borderRadius: rw(48), alignItems: 'center', justifyContent: 'center', elevation: 6, marginBottom: SPACING.xs },

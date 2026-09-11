@@ -261,15 +261,7 @@ export default function SettingsScreen() {
               <Text style={[S.planBadgeText, { color: T.blue }]}>FREE PLAN</Text>
             </View>
           </View>
-          <TouchableOpacity
-            style={[S.editBtn, { backgroundColor: T.answerGreen + '14' }]}
-            onPress={() => navigation.navigate('EditProfile')}
-            activeOpacity={0.8}
-            hitSlop={HIT_SLOP}
-            accessibilityLabel="Edit profile"
-          >
-            <Text style={[S.editBtnText, { color: T.answerGreen }]}>Edit</Text>
-          </TouchableOpacity>
+          
         </View>
 
         <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
@@ -449,8 +441,6 @@ const S = StyleSheet.create({
   profileEmail: { fontSize: FONT.sm },
   planBadge: { alignSelf: 'flex-start', paddingHorizontal: SPACING.sm, paddingVertical: rs(3), borderRadius: RADIUS.sm, marginTop: rs(2) },
   planBadgeText: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.5 },
-  editBtn: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderRadius: RADIUS.pill, flexShrink: 0 },
-  editBtnText: { fontSize: FONT.sm, fontWeight: '600' },
   dividerBlock: { height: SPACING.sm },
   section: { paddingBottom: rs(4) },
   sectionHeader: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 0.8, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: rs(6) },
