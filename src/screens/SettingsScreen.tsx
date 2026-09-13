@@ -11,25 +11,21 @@ import { supabase, signOut } from '../services/supabase';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { useBottomSheet } from '../utils/animations';
 import { Icon, ICONS } from '../components/ui';
+import { useStrings, useLang } from '../localization/LocalizationContext';
+import { LangCode, LANGUAGE_NAMES } from '../localization/strings';
 
-const APP_LANGUAGES = [
-  { code: 'en', label: 'English' },
-  { code: 'hi', label: 'Hindi — हिंदी' },
-  { code: 'te', label: 'Telugu — తెలుగు' },
-  { code: 'ta', label: 'Tamil — தமிழ்' },
-  { code: 'kn', label: 'Kannada — ಕನ್ನಡ' },
-  { code: 'ml', label: 'Malayalam — മലയാളം' },
-];
+const APP_LANGUAGES = Object.entries(LANGUAGE_NAMES).map(([code, label]) => ({
+  code: code as LangCode,
+  label,
+}));
 
-const CALL_LANGUAGES = [
-  { code: 'en', label: 'English' },
-  { code: 'hi', label: 'Hindi — हिंदी' },
-  { code: 'te', label: 'Telugu — తెలుగు' },
-  { code: 'ta', label: 'Tamil — தமிழ்' },
-  { code: 'kn', label: 'Kannada — ಕನ್ನಡ' },
-  { code: 'ml', label: 'Malayalam — മലയാളം' },
-  { code: 'mr', label: 'Marathi — मराठी' },
-  { code: 'gu', label: 'Gujarati — ગુજરાતી' },
+const CALL_LANGUAGES: { code: LangCode; label: string }[] = [
+  { code: 'en', label: LANGUAGE_NAMES.en },
+  { code: 'hi', label: LANGUAGE_NAMES.hi },
+  { code: 'te', label: LANGUAGE_NAMES.te },
+  { code: 'ta', label: LANGUAGE_NAMES.ta },
+  { code: 'kn', label: LANGUAGE_NAMES.kn },
+  { code: 'ml', label: LANGUAGE_NAMES.ml },
 ];
 
 type SheetType = ReturnType<typeof useBottomSheet>;
@@ -38,9 +34,9 @@ interface LangModalProps {
   visible: boolean;
   onClose: () => void;
   title: string;
-  languages: typeof APP_LANGUAGES;
+  languages: { code: LangCode; label: string }[];
   selected: string;
-  onSelect: (code: string) => void;
+  onSelect: (code: LangCode) => void;
   sheet: SheetType;
 }
 
@@ -48,18 +44,19 @@ export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const { mode, setMode } = useThemeMode();
+  const t = useStrings();
+  const { lang, setLang } = useLang();
 
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
-  const [appLanguage, setAppLanguage] = useState('en');
   const [callLanguage, setCallLanguage] = useState('en');
   const [showAppLangModal, setShowAppLangModal] = useState(false);
   const [showCallLangModal, setShowCallLangModal] = useState(false);
 
-  const appLangSheet = useBottomSheet(420);
-  const callLangSheet = useBottomSheet(520);
+  const appLangSheet = useBottomSheet(520);
+  const callLangSheet = useBottomSheet(420);
 
-  useEffect(() => { loadUserData(); loadSettings(); }, []);
+  useEffect(() => { loadUserData(); loadCallLang(); }, []);
 
   const loadUserData = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -69,10 +66,8 @@ export default function SettingsScreen() {
     }
   };
 
-  const loadSettings = async () => {
-    const al = await AsyncStorage.getItem('app_language');
+  const loadCallLang = async () => {
     const cl = await AsyncStorage.getItem('call_language');
-    if (al) setAppLanguage(al);
     if (cl) setCallLanguage(cl);
   };
 
@@ -86,29 +81,32 @@ export default function SettingsScreen() {
     setTimeout(() => callLangSheet.open(), 30);
   };
 
-  const handleAppLanguage = async (code: string) => {
-    setAppLanguage(code);
-    await AsyncStorage.setItem('app_language', code);
+  const handleAppLanguage = (code: LangCode) => {
+    setLang(code);
     appLangSheet.close(() => setShowAppLangModal(false));
   };
 
-  const handleCallLanguage = async (code: string) => {
+  const handleCallLanguage = async (code: LangCode) => {
     setCallLanguage(code);
     await AsyncStorage.setItem('call_language', code);
     callLangSheet.close(() => setShowCallLangModal(false));
   };
 
   const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out', style: 'destructive',
-        onPress: async () => {
-          await signOut();
-          navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+    Alert.alert(
+      t.signOutConfirmTitle,
+      t.signOutConfirmMsg,
+      [
+        { text: t.cancel, style: 'cancel' },
+        {
+          text: t.signOut, style: 'destructive',
+          onPress: async () => {
+            await signOut();
+            navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const initials = userName
@@ -116,8 +114,8 @@ export default function SettingsScreen() {
     .map((w: string) => w[0]).join('')
     .toUpperCase().slice(0, 2) || 'U';
 
-  const getLangLabel = (code: string, list: typeof APP_LANGUAGES) =>
-    list.find(l => l.code === code)?.label.split(' — ')[0] || 'English';
+  const getLangLabel = (code: string) =>
+    LANGUAGE_NAMES[code as LangCode]?.split(' — ')[0] || 'English';
 
   const LangModal = ({
     visible, onClose, title, languages, selected, onSelect, sheet,
@@ -143,11 +141,11 @@ export default function SettingsScreen() {
           </View>
           <Text style={[S.modalTitle, { color: T.textPrimary }]}>{title}</Text>
           <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
-            {languages.map((lang, index) => {
-              const isSelected = selected === lang.code;
+            {languages.map((item, index) => {
+              const isSelected = selected === item.code;
               return (
                 <TouchableOpacity
-                  key={lang.code}
+                  key={item.code}
                   style={[
                     S.langRow,
                     {
@@ -156,7 +154,7 @@ export default function SettingsScreen() {
                     },
                     isSelected && { backgroundColor: T.answerGreen + '10' },
                   ]}
-                  onPress={() => onSelect(lang.code)}
+                  onPress={() => onSelect(item.code)}
                   activeOpacity={0.7}
                 >
                   <Text style={[
@@ -164,7 +162,7 @@ export default function SettingsScreen() {
                     { color: isSelected ? T.answerGreen : T.textPrimary },
                     isSelected && { fontWeight: '600' },
                   ]} numberOfLines={1}>
-                    {lang.label}
+                    {item.label}
                   </Text>
                   {isSelected && (
                     <Icon name={ICONS.save} size={18} color={T.answerGreen} />
@@ -180,15 +178,10 @@ export default function SettingsScreen() {
   );
 
   const SettingRow = ({
-    iconName, label, sub, onPress, danger, noArrow, iconBg,
+    iconName, label, sub, onPress, danger, noArrow,
   }: {
-    iconName: any;
-    label: string;
-    sub?: string;
-    onPress?: () => void;
-    danger?: boolean;
-    noArrow?: boolean;
-    iconBg?: string;
+    iconName: any; label: string; sub?: string;
+    onPress?: () => void; danger?: boolean; noArrow?: boolean;
   }) => (
     <TouchableOpacity
       style={[S.row, { borderBottomColor: T.divider }]}
@@ -197,13 +190,9 @@ export default function SettingsScreen() {
       hitSlop={HIT_SLOP}
     >
       <View style={[S.rowIcon, {
-        backgroundColor: iconBg || (danger ? T.endRed + '18' : T.answerGreen + '14'),
+        backgroundColor: danger ? T.endRed + '18' : T.answerGreen + '14',
       }]}>
-        <Icon
-          name={iconName}
-          size={18}
-          color={danger ? T.endRed : T.answerGreen}
-        />
+        <Icon name={iconName} size={18} color={danger ? T.endRed : T.answerGreen} />
       </View>
       <View style={S.rowContent}>
         <Text style={[S.rowLabel, { color: danger ? T.endRed : T.textPrimary }]} numberOfLines={1}>
@@ -213,9 +202,7 @@ export default function SettingsScreen() {
           <Text style={[S.rowSub, { color: T.textMuted }]} numberOfLines={1}>{sub}</Text>
         )}
       </View>
-      {!noArrow && (
-        <Icon name={ICONS.forward} size={18} color={T.textMuted} />
-      )}
+      {!noArrow && <Icon name={ICONS.forward} size={18} color={T.textMuted} />}
     </TouchableOpacity>
   );
 
@@ -235,11 +222,10 @@ export default function SettingsScreen() {
           onPress={() => navigation.goBack()}
           style={S.backBtn}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Go back"
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
-        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Settings</Text>
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>{t.settings}</Text>
         <View style={S.backBtn} />
       </View>
 
@@ -258,26 +244,25 @@ export default function SettingsScreen() {
               {userEmail}
             </Text>
             <View style={[S.planBadge, { backgroundColor: T.blue + '18' }]}>
-              <Text style={[S.planBadgeText, { color: T.blue }]}>FREE PLAN</Text>
+              <Text style={[S.planBadgeText, { color: T.blue }]}>{t.freePlan.toUpperCase()}</Text>
             </View>
           </View>
-          
         </View>
 
         <View style={[S.dividerBlock, { backgroundColor: T.bg }]} />
 
         {/* Account */}
         <View style={[S.section, { backgroundColor: T.navBg }]}>
-          <Text style={[S.sectionHeader, { color: T.textMuted }]}>ACCOUNT</Text>
+          <Text style={[S.sectionHeader, { color: T.textMuted }]}>{t.account.toUpperCase()}</Text>
           <SettingRow
             iconName={ICONS.person}
-            label="Edit Profile"
+            label={t.editProfile}
             onPress={() => navigation.navigate('EditProfile')}
           />
           <SettingRow
             iconName={ICONS.subscription}
-            label="Subscription"
-            sub="Free Plan"
+            label={t.subscription}
+            sub={t.freePlan}
             onPress={() => navigation.navigate('Subscription')}
           />
         </View>
@@ -286,12 +271,12 @@ export default function SettingsScreen() {
 
         {/* Preferences */}
         <View style={[S.section, { backgroundColor: T.navBg }]}>
-          <Text style={[S.sectionHeader, { color: T.textMuted }]}>PREFERENCES</Text>
+          <Text style={[S.sectionHeader, { color: T.textMuted }]}>{t.preferences.toUpperCase()}</Text>
 
           <SettingRow
             iconName={ICONS.ringtone}
-            label="Ringtone"
-            sub="Default"
+            label={t.ringtone}
+            sub={t.defaultRingtone}
             onPress={() => navigation.navigate('Ringtone')}
           />
 
@@ -301,16 +286,16 @@ export default function SettingsScreen() {
               <Icon name={ICONS.appearance} size={18} color={T.answerGreen} />
             </View>
             <View style={S.rowContent}>
-              <Text style={[S.rowLabel, { color: T.textPrimary }]}>Appearance</Text>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>{t.appearance}</Text>
               <Text style={[S.rowSub, { color: T.textMuted }]}>
-                {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System Default'}
+                {mode === 'light' ? t.light : mode === 'dark' ? t.dark : t.systemDefault}
               </Text>
             </View>
             <View style={S.themeToggle}>
               {([
-                { key: 'light', iconName: 'sunny-outline', label: 'Light' },
-                { key: 'dark',  iconName: 'moon-outline',  label: 'Dark' },
-                { key: 'system',iconName: 'contrast-outline', label: 'Auto' },
+                { key: 'light',  iconName: 'sunny-outline',    label: t.light },
+                { key: 'dark',   iconName: 'moon-outline',     label: t.dark },
+                { key: 'system', iconName: 'contrast-outline', label: 'Auto' },
               ] as { key: ThemeMode; iconName: any; label: string }[]).map(m => (
                 <TouchableOpacity
                   key={m.key}
@@ -342,10 +327,8 @@ export default function SettingsScreen() {
               <Icon name={ICONS.language} size={18} color={T.answerGreen} />
             </View>
             <View style={S.rowContent}>
-              <Text style={[S.rowLabel, { color: T.textPrimary }]}>App Language</Text>
-              <Text style={[S.rowSub, { color: T.textMuted }]}>
-                {getLangLabel(appLanguage, APP_LANGUAGES)}
-              </Text>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>{t.appLanguage}</Text>
+              <Text style={[S.rowSub, { color: T.textMuted }]}>{getLangLabel(lang)}</Text>
             </View>
             <Icon name={ICONS.forward} size={18} color={T.textMuted} />
           </TouchableOpacity>
@@ -360,10 +343,8 @@ export default function SettingsScreen() {
               <Icon name={ICONS.callLang} size={18} color={T.answerGreen} />
             </View>
             <View style={S.rowContent}>
-              <Text style={[S.rowLabel, { color: T.textPrimary }]}>Call Language</Text>
-              <Text style={[S.rowSub, { color: T.textMuted }]}>
-                {getLangLabel(callLanguage, CALL_LANGUAGES)}
-              </Text>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>{t.callLanguage}</Text>
+              <Text style={[S.rowSub, { color: T.textMuted }]}>{getLangLabel(callLanguage)}</Text>
             </View>
             <Icon name={ICONS.forward} size={18} color={T.textMuted} />
           </TouchableOpacity>
@@ -373,15 +354,15 @@ export default function SettingsScreen() {
 
         {/* Legal */}
         <View style={[S.section, { backgroundColor: T.navBg }]}>
-          <Text style={[S.sectionHeader, { color: T.textMuted }]}>LEGAL & SUPPORT</Text>
+          <Text style={[S.sectionHeader, { color: T.textMuted }]}>{t.legalAndSupport.toUpperCase()}</Text>
           <SettingRow
             iconName={ICONS.terms}
-            label="Terms of Service"
+            label={t.termsOfService}
             onPress={() => navigation.navigate('Terms')}
           />
           <SettingRow
             iconName={ICONS.privacy}
-            label="Privacy Policy"
+            label={t.privacyPolicy}
             onPress={() => navigation.navigate('Privacy')}
           />
         </View>
@@ -392,7 +373,7 @@ export default function SettingsScreen() {
         <View style={[S.section, { backgroundColor: T.navBg }]}>
           <SettingRow
             iconName={ICONS.signOut}
-            label="Sign Out"
+            label={t.signOut}
             onPress={handleSignOut}
             danger
             noArrow
@@ -405,16 +386,16 @@ export default function SettingsScreen() {
       <LangModal
         visible={showAppLangModal}
         onClose={() => setShowAppLangModal(false)}
-        title="App Language"
+        title={t.appLanguage}
         languages={APP_LANGUAGES}
-        selected={appLanguage}
+        selected={lang}
         onSelect={handleAppLanguage}
         sheet={appLangSheet}
       />
       <LangModal
         visible={showCallLangModal}
         onClose={() => setShowCallLangModal(false)}
-        title="Call Language"
+        title={t.callLanguage}
         languages={CALL_LANGUAGES}
         selected={callLanguage}
         onSelect={handleCallLanguage}
@@ -455,7 +436,7 @@ const S = StyleSheet.create({
   modalSheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
-    paddingHorizontal: SPACING.xl, maxHeight: '75%',
+    paddingHorizontal: SPACING.xl, maxHeight: '80%',
     elevation: 20, shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.15, shadowRadius: 20,
   },

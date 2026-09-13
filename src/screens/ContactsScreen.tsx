@@ -13,6 +13,7 @@ import {
   SkeletonContactRow, EmptyState, OfflineState, ContactRow, Icon, ICONS,
 } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
+import { useStrings } from '../localization/LocalizationContext';
 
 type ContactsNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -27,6 +28,7 @@ interface Contact {
 export default function ContactsScreen() {
   const navigation = useNavigation<ContactsNav>();
   const T = useTheme();
+  const t = useStrings();
 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [search, setSearch] = useState('');
@@ -94,13 +96,13 @@ export default function ContactsScreen() {
     return (
       <EmptyState
         emoji="👥"
-        title={search ? 'No contacts found' : 'No contacts yet'}
-        message={search ? `No results for "${search}"` : 'Tap + to add your first contact'}
-        actionLabel={!search ? 'Add Contact' : undefined}
+        title={search ? t.noContactsFound : t.noContactsYet}
+        message={search ? t.noResultsFor(search) : t.tapToAddContact}
+        actionLabel={!search ? t.addContact : undefined}
         onAction={!search ? handleAddPress : undefined}
       />
     );
-  }, [loading, isOffline, search, handleAddPress]);
+  }, [loading, isOffline, search, handleAddPress, t]);
 
   const ListHeader = useCallback(() => (
     loading ? <>{[1,2,3,4,5,6].map(i => <SkeletonContactRow key={i} />)}</> : null
@@ -118,19 +120,23 @@ export default function ContactsScreen() {
 
       {/* Header */}
       <View style={[S.topBar, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
-        <Text style={[S.title, { color: T.textPrimary }]}>Contacts</Text>
+        <Text style={[S.title, { color: T.textPrimary }]}>{t.contacts}</Text>
         <View style={[S.searchBar, { backgroundColor: T.surface, borderColor: T.divider }]}>
           <Icon name={ICONS.search} size={16} color={T.textMuted} />
           <TextInput
             style={[S.searchInput, { color: T.textPrimary }]}
-            placeholder="Search contacts..."
+            placeholder={t.searchContacts}
             placeholderTextColor={T.textMuted}
             value={search}
             onChangeText={setSearch}
             returnKeyType="search"
           />
           {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')} hitSlop={HIT_SLOP}>
+            <TouchableOpacity
+              onPress={() => setSearch('')}
+              hitSlop={HIT_SLOP}
+              accessibilityLabel={t.cancel}
+            >
               <Icon name={ICONS.close} size={16} color={T.textMuted} />
             </TouchableOpacity>
           )}
@@ -163,7 +169,7 @@ export default function ContactsScreen() {
         style={[S.fab, { backgroundColor: T.answerGreen }]}
         onPress={handleAddPress}
         activeOpacity={0.85}
-        accessibilityLabel="Add new contact"
+        accessibilityLabel={t.addContact}
         accessibilityRole="button"
       >
         <Icon name={ICONS.add} size={26} color="#FFF" />
@@ -178,23 +184,19 @@ export default function ContactsScreen() {
           <TouchableOpacity
             style={S.navItem}
             onPress={() => navigation.navigate('Home')}
-            accessibilityLabel="Home"
+            accessibilityLabel={t.home}
             accessibilityRole="button"
           >
-            <View style={S.navPill}>
-              <Icon name={ICONS.homeOutline} size={22} color={T.navInactive} />
-            </View>
-            <Text style={[S.navLabel, { color: T.navInactive }]}>Home</Text>
+            <Icon name={ICONS.homeOutline} size={22} color={T.navInactive} />
+            <Text style={[S.navLabel, { color: T.navInactive }]}>{t.home}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={S.navItem}
-            accessibilityLabel="Contacts"
+            accessibilityLabel={t.contacts}
             accessibilityRole="button"
           >
-            <View style={[S.navPill, { backgroundColor: T.answerGreen + '18' }]}>
-              <Icon name={ICONS.contacts} size={22} color={T.answerGreen} />
-            </View>
-            <Text style={[S.navLabel, { color: T.answerGreen }]}>Contacts</Text>
+            <Icon name={ICONS.contacts} size={22} color={T.answerGreen} />
+            <Text style={[S.navLabel, { color: T.answerGreen }]}>{t.contacts}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -242,12 +244,5 @@ const S = StyleSheet.create({
   navWrapper: { borderTopWidth: 1 },
   nav: { flexDirection: 'row', paddingTop: SPACING.sm, paddingBottom: rs(4) },
   navItem: { flex: 1, alignItems: 'center', gap: rs(3) },
-  navPill: {
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: rs(5),
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   navLabel: { fontSize: FONT.xs, fontWeight: '600' },
 });
