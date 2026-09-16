@@ -10,6 +10,7 @@ import { useTheme, getAvatarColor } from '../constants/theme';
 import { PERSONAS } from '../constants/callConfig';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
+import { useRingtone } from '../hooks/useRingtone';
 
 type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
 
@@ -24,6 +25,8 @@ export default function DialingScreen() {
   const persona = PERSONAS[personaKey];
   const T = useTheme();
   const avatarColor = getAvatarColor(contactName || persona.name);
+
+  const ringtone = useRingtone({ autoPlay: true, loop: true, volume: 1.0 });
 
   // 3 pulse rings
   const rings = [

@@ -1,68 +1,42 @@
-import { useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { Audio } from 'expo-av';
+import { getSavedRingtone, playRingtone, stopCurrentRingtone } from '../services/ringtone';
 
-export function useRingtone() {
+interface UseRingtoneOptions {
+  autoPlay?: boolean;
+  loop?: boolean;
+  volume?: number;
+}
+
+export function useRingtone(options: UseRingtoneOptions = {}) {
+  const { autoPlay = false, loop = true, volume = 1.0 } = options;
   const soundRef = useRef<Audio.Sound | null>(null);
   const isPlayingRef = useRef(false);
 
-  const playRingtone = useCallback(async () => {
+  const play = useCallback(async () => {
     if (isPlayingRef.current) return;
-    isPlayingRef.current = true;
-
     try {
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        staysActiveInBackground: true,
-        playsInSilentModeIOS: true,
-        shouldDuckAndroid: false,
-        playThroughEarpieceAndroid: false,
-      });
-
-      const ringPattern = async () => {
-        if (!isPlayingRef.current) return;
-
-        try {
-          const { sound } = await Audio.Sound.createAsync(
-            // Google's free ringtone sound
-            { uri: 'https://actions.google.com/sounds/v1/alarms/phone_alerts_and_rings.ogg' },
-            { shouldPlay: true, volume: 1.0 }
-          );
-          soundRef.current = sound;
-
-          sound.setOnPlaybackStatusUpdate((status) => {
-            if (status.isLoaded && status.didJustFinish) {
-              sound.unloadAsync();
-              soundRef.current = null;
-              // Pause between rings
-              if (isPlayingRef.current) {
-                setTimeout(() => {
-                  if (isPlayingRef.current) ringPattern();
-                }, 1000);
-              }
-            }
-          });
-        } catch (err) {
-          console.log('[Ringtone] Play error:', err);
-        }
-      };
-
-      ringPattern();
+      const ringtone = await getSavedRingtone();
+      const sound = await playRingtone(ringtone.uri, { loop, volume });
+      soundRef.current = sound;
+      isPlayingRef.current = sound !== null;
     } catch (err) {
-      console.log('[Ringtone] Setup error:', err);
+      console.log('[useRingtone] Play error:', err);
     }
-  }, []);
+  }, [loop, volume]);
 
-  const stopRingtone = useCallback(async () => {
+  const stop = useCallback(async () => {
     isPlayingRef.current = false;
-
-    if (soundRef.current) {
-      try {
-        await soundRef.current.stopAsync();
-        await soundRef.current.unloadAsync();
-      } catch {}
-      soundRef.current = null;
-    }
+    await stopCurrentRingtone();
+    soundRef.current = null;
   }, []);
 
-  return { playRingtone, stopRingtone };
+  useEffect(() => {
+    if (autoPlay) play();
+    return () => {
+      stop();
+    };
+  }, [autoPlay]);
+
+  return { play, stop };
 }
