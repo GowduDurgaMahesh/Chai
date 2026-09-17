@@ -100,6 +100,36 @@ export async function getSavedRingtone(): Promise<RingtoneOption> {
   }
 }
 
+// ─── Per-contact ringtone ─────────────────────────────────────────────────────
+const contactRingtoneKey = (contactId: string) => `contact_ringtone_${contactId}`;
+
+export async function getContactRingtone(contactId: string): Promise<RingtoneOption | null> {
+  try {
+    const saved = await AsyncStorage.getItem(contactRingtoneKey(contactId));
+    if (!saved) return null;
+    return RINGTONES.find(r => r.id === saved) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveContactRingtone(contactId: string, ringtoneId: string): Promise<void> {
+  await AsyncStorage.setItem(contactRingtoneKey(contactId), ringtoneId);
+}
+
+export async function clearContactRingtone(contactId: string): Promise<void> {
+  await AsyncStorage.removeItem(contactRingtoneKey(contactId));
+}
+
+export async function getEffectiveRingtone(contactId?: string): Promise<RingtoneOption> {
+  // Priority: contact-specific → global → default
+  if (contactId) {
+    const contactRingtone = await getContactRingtone(contactId);
+    if (contactRingtone) return contactRingtone;
+  }
+  return getSavedRingtone();
+}
+
 export async function saveRingtone(id: string): Promise<void> {
   await AsyncStorage.setItem(RINGTONE_KEY, id);
 }

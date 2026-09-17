@@ -26,7 +26,7 @@ export default function DialingScreen() {
   const T = useTheme();
   const avatarColor = getAvatarColor(contactName || persona.name);
 
-  const ringtone = useRingtone({ autoPlay: true, loop: true, volume: 1.0 });
+  const ringtone = useRingtone({ autoPlay: true, loop: true, volume: 1.0, contactId });
 
   // 3 pulse rings
   const rings = [

@@ -16,6 +16,7 @@ import DialPadScreen from '../screens/DialPadScreen';
 import ContactsScreen from '../screens/ContactsScreen';
 import SetupScreen from '../screens/SetupScreen';
 import DialingScreen from '../screens/DialingScreen';
+import ContactRingtoneScreen from '../screens/ContactRingtoneScreen';
 import InCallScreen from '../screens/InCallScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import ContactSetupScreen from '../screens/ContactSetupScreen';
@@ -43,6 +44,7 @@ export type RootStackParamList = {
   EditProfile: undefined;
   Subscription: undefined;
   Ringtone: undefined;
+  ContactRingtone: { contactId: string; contactName: string };
   Terms: undefined;
   Privacy: undefined;
   Dialing: {
@@ -102,6 +104,7 @@ function Navigator({ initialRoute }: { initialRoute: keyof RootStackParamList })
           <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Ringtone" component={RingtoneScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="ContactRingtone" component={ContactRingtoneScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Terms" component={TermsScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Dialing" component={DialingScreen} options={{ animation: 'fade', gestureEnabled: false }} />

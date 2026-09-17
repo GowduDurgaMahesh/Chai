@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
+import { getContactRingtone, RINGTONES } from '../services/ringtone';
 import { supabase } from '../services/supabase';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { SkeletonContactDetail, EmptyState, Icon, ICONS } from '../components/ui';
@@ -32,17 +33,35 @@ export default function ContactDetailsScreen() {
   const [callHistory, setCallHistory] = useState<CallRecord[]>([]);
   const [isFavorite, setIsFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [contactRingtoneName, setContactRingtoneName] = useState('Default');
+
 
   useEffect(() => {
     loadContact();
     loadCallHistory();
   }, [contactId]);
 
+  // Reload ringtone name when returning from ContactRingtone screen
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      getContactRingtone(contactId).then(rt => {
+        setContactRingtoneName(rt ? rt.name : 'Default');
+      });
+    });
+    return unsubscribe;
+  }, [navigation, contactId]);
+
   const loadContact = async () => {
     try {
       const { data, error } = await supabase
         .from('contacts').select('*').eq('id', contactId).single();
-      if (!error && data) setContact(data);
+      if (!error && data) {
+        setContact(data);
+        // Load contact-specific ringtone name
+        const { getContactRingtone: getRT } = await import('../services/ringtone');
+        const rt = await getRT(contactId);
+        if (rt) setContactRingtoneName(rt.name);
+      }
     } catch (err) {
       console.log('[ContactDetails] Load error:', err);
     } finally {
@@ -268,10 +287,20 @@ export default function ContactDetailsScreen() {
         <View style={[S.infoSection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
           <Text style={[S.sectionTitle, { color: T.textMuted }]}>DETAILS</Text>
 
-          <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
+          <TouchableOpacity
+            style={[S.infoRow, { borderBottomColor: T.divider }]}
+            onPress={() => navigation.navigate('ContactRingtone', {
+              contactId,
+              contactName: contact.name,
+            })}
+            activeOpacity={0.7}
+          >
             <Text style={[S.infoLabel, { color: T.textSecondary }]}>Ringtone</Text>
-            <Text style={[S.infoValue, { color: T.textPrimary }]}>Default</Text>
-          </View>
+            <View style={S.infoValueRow}>
+              <Text style={[S.infoValue, { color: T.textPrimary }]}>{contactRingtoneName}</Text>
+              <Icon name={ICONS.forward} size={16} color={T.textMuted} />
+            </View>
+          </TouchableOpacity>
 
           {contact.situation ? (
             <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
@@ -381,7 +410,8 @@ const S = StyleSheet.create({
   sectionTitle: { fontSize: FONT.xs, fontWeight: '600', letterSpacing: 0.9, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1, minHeight: TOUCH.md, gap: SPACING.md },
   infoLabel: { fontSize: FONT.md, flexShrink: 0 },
-  infoValue: { fontSize: FONT.md, maxWidth: '60%', textAlign: 'right' },
+  infoValue: { fontSize: FONT.md, maxWidth: '55%', textAlign: 'right' },
+  infoValueRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
   historySection: { borderTopWidth: SPACING.sm },
   emptyHistory: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.xl, alignItems: 'center' },
   emptyText: { fontSize: FONT.sm },
