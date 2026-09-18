@@ -14,6 +14,7 @@ import {
 } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { useStrings } from '../localization/LocalizationContext';
+import { SHADOW } from '../constants/design';
 
 type ContactsNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -23,7 +24,12 @@ interface Contact {
   relation?: string;
   mood?: string;
   voice_id?: string;
+  situation?: string;
+  is_favorite?: boolean;
 }
+
+const NAV_H = rs(56);
+const FAB_SIZE = rw(52);
 
 export default function ContactsScreen() {
   const navigation = useNavigation<ContactsNav>();
@@ -73,8 +79,28 @@ export default function ContactsScreen() {
     navigation.navigate('EditContact', { contactId: id });
   }, [navigation]);
 
+  const handleCallPress = useCallback((contact: Contact) => {
+    navigation.navigate('Dialing', {
+      personaKey: 'friend',
+      situation: {
+        id: 'custom',
+        label: contact.situation || 'Just wanted to hear your voice',
+        emoji: '📞',
+      },
+      moodKey: (contact.mood?.toLowerCase() || 'calm') as any,
+      callType: 'listen',
+      contactId: contact.id,
+      voiceId: contact.voice_id || undefined,
+      contactName: contact.name,
+    });
+  }, [navigation]);
+
   const handleAddPress = useCallback(() => {
     navigation.navigate('ContactSetup');
+  }, [navigation]);
+
+  const handleMakeCall = useCallback(() => {
+    navigation.navigate('Setup');
   }, [navigation]);
 
   const renderItem = useCallback(({ item, index }: { item: Contact; index: number }) => (
@@ -82,13 +108,52 @@ export default function ContactsScreen() {
       id={item.id}
       name={item.name}
       relation={item.relation}
+      isFavorite={item.is_favorite}
       isLast={index === filtered.length - 1}
       onPress={() => handleContactPress(item.id)}
       onEditPress={() => handleEditPress(item.id)}
+      onCallPress={() => handleCallPress(item)}
     />
-  ), [filtered.length, handleContactPress, handleEditPress]);
+  ), [filtered.length, handleContactPress, handleEditPress, handleCallPress]);
 
   const keyExtractor = useCallback((item: Contact) => item.id, []);
+
+  // Make Call card shown at top of list
+  const ListHeader = useCallback(() => {
+    if (loading) {
+      return <>{[1,2,3,4,5,6].map(i => <SkeletonContactRow key={i} />)}</>;
+    }
+    return (
+      <>
+        {/* Make Call card */}
+        <TouchableOpacity
+          style={[S.makeCallCard, { backgroundColor: T.answerGreen }]}
+          onPress={handleMakeCall}
+          activeOpacity={0.85}
+          accessibilityLabel="Make a call"
+          accessibilityRole="button"
+        >
+          <View style={[S.makeCallIconBox, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+            <Icon name={ICONS.call} size={22} color="#FFF" />
+          </View>
+          <View style={S.makeCallInfo}>
+            <Text style={S.makeCallTitle}>Make a Call</Text>
+            <Text style={S.makeCallSub}>Start an AI conversation</Text>
+          </View>
+          <Icon name={ICONS.forward} size={18} color="rgba(255,255,255,0.7)" />
+        </TouchableOpacity>
+
+        {/* Section header */}
+        {contacts.length > 0 && (
+          <View style={[S.sectionHeader, { backgroundColor: T.bg }]}>
+            <Text style={[S.sectionLabel, { color: T.textMuted }]}>
+              CONTACTS ({filtered.length})
+            </Text>
+          </View>
+        )}
+      </>
+    );
+  }, [loading, contacts.length, filtered.length, T, handleMakeCall]);
 
   const ListEmpty = useCallback(() => {
     if (loading) return null;
@@ -103,10 +168,6 @@ export default function ContactsScreen() {
       />
     );
   }, [loading, isOffline, search, handleAddPress, t]);
-
-  const ListHeader = useCallback(() => (
-    loading ? <>{[1,2,3,4,5,6].map(i => <SkeletonContactRow key={i} />)}</> : null
-  ), [loading]);
 
   return (
     <SafeAreaView
@@ -150,7 +211,10 @@ export default function ContactsScreen() {
         renderItem={renderItem}
         ListHeaderComponent={ListHeader}
         ListEmptyComponent={ListEmpty}
-        contentContainerStyle={S.listContent}
+        contentContainerStyle={[
+          S.listContent,
+          { backgroundColor: T.navBg },
+        ]}
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={true}
         maxToRenderPerBatch={12}
@@ -164,15 +228,23 @@ export default function ContactsScreen() {
         })}
       />
 
-      {/* FAB */}
+      {/* FAB — Add Contact */}
       <TouchableOpacity
-        style={[S.fab, { backgroundColor: T.answerGreen }]}
+        style={[
+          S.fab,
+          {
+            backgroundColor: T.navBg,
+            borderColor: T.answerGreen,
+            ...SHADOW.md,
+          },
+        ]}
         onPress={handleAddPress}
         activeOpacity={0.85}
         accessibilityLabel={t.addContact}
         accessibilityRole="button"
       >
-        <Icon name={ICONS.add} size={26} color="#FFF" />
+        <Icon name={ICONS.add} size={22} color={T.answerGreen} />
+        <Text style={[S.fabLabel, { color: T.answerGreen }]}>{t.addContact}</Text>
       </TouchableOpacity>
 
       {/* Bottom Nav */}
@@ -204,6 +276,9 @@ export default function ContactsScreen() {
   );
 }
 
+const NAV_BOTTOM = NAV_H + SPACING.md;
+const FAB_H = rs(46);
+
 const S = StyleSheet.create({
   container: { flex: 1 },
   topBar: {
@@ -225,24 +300,80 @@ const S = StyleSheet.create({
     minHeight: TOUCH.sm,
   },
   searchInput: { flex: 1, fontSize: FONT.md, padding: 0 },
-  listContent: { flexGrow: 1, paddingBottom: rw(100) },
+
+  // Make Call card
+  makeCallCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: SPACING.xl,
+    marginTop: SPACING.lg,
+    marginBottom: SPACING.xs,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
+    gap: SPACING.md,
+    elevation: 4,
+    shadowColor: '#16A34A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+  },
+  makeCallIconBox: {
+    width: rw(44),
+    height: rw(44),
+    borderRadius: rw(22),
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  makeCallInfo: { flex: 1, minWidth: 0 },
+  makeCallTitle: {
+    color: '#FFF',
+    fontSize: FONT.md,
+    fontWeight: '600',
+  },
+  makeCallSub: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: FONT.sm,
+    marginTop: rs(2),
+  },
+
+  // Section header
+  sectionHeader: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
+    paddingBottom: rs(6),
+  },
+  sectionLabel: {
+    fontSize: FONT.xs,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+
+  // List
+  listContent: { flexGrow: 1, paddingBottom: FAB_H + NAV_BOTTOM + SPACING.xl },
+
+  // FAB — pill shape for Add Contact
   fab: {
     position: 'absolute',
     right: SPACING.xl,
-    bottom: rw(72),
-    width: rw(54),
-    height: rw(54),
-    borderRadius: rw(27),
+    bottom: NAV_BOTTOM,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#00C853',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
+    gap: SPACING.sm,
+    height: FAB_H,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: FAB_H / 2,
+    borderWidth: 1.5,
+    elevation: 4,
   },
+  fabLabel: {
+    fontSize: FONT.sm,
+    fontWeight: '600',
+  },
+
+  // Bottom Nav
   navWrapper: { borderTopWidth: 1 },
-  nav: { flexDirection: 'row', paddingTop: SPACING.sm, paddingBottom: rs(4) },
-  navItem: { flex: 1, alignItems: 'center', gap: rs(3) },
-  navLabel: { fontSize: FONT.xs, fontWeight: '600' },
+  nav: { flexDirection: 'row', height: NAV_H },
+  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: rs(2) },
+  navLabel: { fontSize: rs(10), fontWeight: '600' },
 });
