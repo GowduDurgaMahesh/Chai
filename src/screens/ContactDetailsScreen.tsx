@@ -32,6 +32,7 @@ export default function ContactDetailsScreen() {
   const [contact, setContact] = useState<any>(null);
   const [callHistory, setCallHistory] = useState<CallRecord[]>([]);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [savingFavorite, setSavingFavorite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [contactRingtoneName, setContactRingtoneName] = useState('Default');
 
@@ -41,12 +42,12 @@ export default function ContactDetailsScreen() {
     loadCallHistory();
   }, [contactId]);
 
-  // Reload ringtone name when returning from ContactRingtone screen
+    // Refresh data when returning from child screens
   useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      getContactRingtone(contactId).then(rt => {
-        setContactRingtoneName(rt ? rt.name : 'Default');
-      });
+    const unsubscribe = navigation.addListener('focus', async () => {
+      loadCallHistory();
+      const rt = await getContactRingtone(contactId);
+      setContactRingtoneName(rt ? rt.name : 'Default');
     });
     return unsubscribe;
   }, [navigation, contactId]);
@@ -57,10 +58,9 @@ export default function ContactDetailsScreen() {
         .from('contacts').select('*').eq('id', contactId).single();
       if (!error && data) {
         setContact(data);
-        // Load contact-specific ringtone name
-        const { getContactRingtone: getRT } = await import('../services/ringtone');
-        const rt = await getRT(contactId);
-        if (rt) setContactRingtoneName(rt.name);
+        setIsFavorite(data.is_favorite || false);
+        const rt = await getContactRingtone(contactId);
+        setContactRingtoneName(rt ? rt.name : 'Default');
       }
     } catch (err) {
       console.log('[ContactDetails] Load error:', err);
@@ -238,7 +238,18 @@ export default function ContactDetailsScreen() {
           {/* Favorite */}
           <TouchableOpacity
             style={S.actionItem}
-            onPress={() => setIsFavorite(!isFavorite)}
+            onPress={async () => {
+              const newVal = !isFavorite;
+              setIsFavorite(newVal);
+              try {
+                await supabase
+                  .from('contacts')
+                  .update({ is_favorite: newVal })
+                  .eq('id', contactId);
+              } catch {
+                setIsFavorite(!newVal); // revert on failure
+              }
+            }}
             activeOpacity={0.8}
           >
             <View style={[S.actionCircle, {

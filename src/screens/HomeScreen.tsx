@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
   StyleSheet, StatusBar, TextInput, RefreshControl, Animated,
@@ -65,11 +65,18 @@ export default function HomeScreen() {
 
   const fab = useFabMount(300);
 
+
   useEffect(() => {
     fab.play();
     loadUser();
-    loadCalls();
   }, []);
+
+  // Load calls on mount and refresh when returning from call screens
+  useEffect(() => {
+    loadCalls();
+    const unsubscribe = navigation.addListener('focus', loadCalls);
+    return unsubscribe;
+  }, [navigation]);
 
   const loadUser = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -142,7 +149,7 @@ export default function HomeScreen() {
     type === 'outgoing' ? T.answerGreen :
     T.textSecondary;
 
-  const greetingKey = getGreetingKey();
+  const greetingKey = useMemo(() => getGreetingKey(), []);
 
   return (
     <SafeAreaView

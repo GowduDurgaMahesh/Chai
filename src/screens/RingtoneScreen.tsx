@@ -272,7 +272,7 @@ export default function RingtoneScreen() {
             S.saveBtnText,
             { color: hasChanges ? '#FFF' : T.textMuted },
           ]}>
-            {hasChanges ? t.saveSelection : 'No changes'}
+            {hasChanges ? t.saveSelection : t.cancel}
           </Text>
         </TouchableOpacity>
       </SafeAreaView>
