@@ -75,12 +75,19 @@ export async function saveCallHistory(call: {
   situation: string;
   call_type: string;
   duration: number;
+  status?: 'completed' | 'missed' | 'cancelled';
+  contact_id?: string;
+  contact_name?: string;
 }) {
   const user = await getCurrentUser();
   if (!user) return;
   const { error } = await supabase
     .from('call_history')
-    .insert({ user_id: user.id, ...call });
+    .insert({
+      user_id: user.id,
+      status: call.status || 'completed',
+      ...call,
+    });
   if (error) throw error;
 }
 

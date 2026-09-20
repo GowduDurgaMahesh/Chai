@@ -133,7 +133,7 @@ export default function DialingScreen() {
 
         {/* End call */}
         <TouchableOpacity
-          style={S.endCallBtn}
+          style={[S.endCallBtn, { backgroundColor: T.endRed, shadowColor: T.endRed }]}
           onPress={() => navigation.navigate('Home')}
           activeOpacity={0.85}
           accessibilityLabel="End call"
@@ -231,14 +231,12 @@ const S = StyleSheet.create({
   },
   controlLabel: { fontSize: FONT.xs },
   endCallBtn: {
-    width: rw(68),
-    height: rw(68),
-    borderRadius: rw(34),
-    backgroundColor: '#EF4444',
+    width: rw(72),
+    height: rw(72),
+    borderRadius: rw(36),
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
-    shadowColor: '#EF4444',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 12,

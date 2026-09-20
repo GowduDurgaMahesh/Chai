@@ -6,6 +6,8 @@ import { PersonaKey, MoodKey, CallTypeKey, Situation } from '../constants/callCo
 import { supabase } from '../services/supabase';
 import { useTheme } from '../constants/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import IncomingCallScreen from '../screens/IncomingCallScreen';
+import CallEndedScreen from '../screens/CallEndedScreen';
 
 import OnboardingScreen from '../screens/OnboardingScreen';
 import LoginScreen from '../screens/LoginScreen';
@@ -45,6 +47,28 @@ export type RootStackParamList = {
   Subscription: undefined;
   Ringtone: undefined;
   ContactRingtone: { contactId: string; contactName: string };
+    IncomingCall: {
+    personaKey: PersonaKey;
+    situation: Situation;
+    moodKey: MoodKey;
+    callType: CallTypeKey;
+    contactId?: string;
+    voiceId?: string;
+    contactName?: string;
+    plan?: string;
+  };
+  CallEnded: {
+    personaKey: PersonaKey;
+    situation: Situation;
+    moodKey: MoodKey;
+    callType: CallTypeKey;
+    contactId?: string;
+    voiceId?: string;
+    contactName?: string;
+    plan?: string;
+    duration: number;
+    status: 'completed' | 'missed' | 'cancelled';
+  };
   Terms: undefined;
   Privacy: undefined;
   Dialing: {
@@ -105,6 +129,8 @@ function Navigator({ initialRoute }: { initialRoute: keyof RootStackParamList })
           <Stack.Screen name="Subscription" component={SubscriptionScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Ringtone" component={RingtoneScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="ContactRingtone" component={ContactRingtoneScreen} options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="IncomingCall" component={IncomingCallScreen} options={{ animation: 'fade', gestureEnabled: false }} />
+          <Stack.Screen name="CallEnded" component={CallEndedScreen} options={{ animation: 'fade', gestureEnabled: false }} />
           <Stack.Screen name="Terms" component={TermsScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Privacy" component={PrivacyScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="Dialing" component={DialingScreen} options={{ animation: 'fade', gestureEnabled: false }} />

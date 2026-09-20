@@ -185,8 +185,13 @@ export default function InCallScreen() {
     } catch (err) {
       console.log('[InCall] Save error:', err);
     }
-    setTimeout(() => navigation.navigate('Home'), 1000);
-  }, [elapsed, personaKey, moodKey, situation, callType, contactId, contactName]);
+    navigation.replace('CallEnded', {
+      personaKey, situation, moodKey, callType,
+      contactId, voiceId, contactName, plan,
+      duration: elapsed,
+      status: 'completed',
+    });
+  }, [elapsed, personaKey, moodKey, situation, callType, contactId, contactName, voiceId, plan]);
 
   const handleEndCall = useCallback(async () => {
     if (callSaved) return;
@@ -206,8 +211,13 @@ export default function InCallScreen() {
     } catch (err) {
       console.log('[InCall] Save error:', err);
     }
-    navigation.navigate('Home');
-  }, [endCall, elapsed, personaKey, moodKey, situation, callType, contactId, contactName, callSaved]);
+    navigation.replace('CallEnded', {
+      personaKey, situation, moodKey, callType,
+      contactId, voiceId, contactName, plan,
+      duration: elapsed,
+      status: 'completed',
+    });
+  }, [endCall, elapsed, personaKey, moodKey, situation, callType, contactId, contactName, voiceId, plan, callSaved]);
 
   // ─── Derived state ────────────────────────────────────────────────────────────
   const isAISpeaking = callState.phase === 'ai_speaking';
