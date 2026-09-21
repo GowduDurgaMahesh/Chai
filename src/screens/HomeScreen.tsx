@@ -23,22 +23,25 @@ const AVATAR_COLORS = [
   '#FF6D00','#9C27B0','#00BCD4','#E91E63',
 ];
 
-const QUICK_DIAL = [
-  { key: 'friend',   name: 'Alex',  color: '#4285F4' },
-  { key: 'partner',  name: 'Jamie', color: '#34A853' },
-  { key: 'mom',      name: 'Mom',   color: '#E91E63' },
-  { key: 'dad',      name: 'Dad',   color: '#9C27B0' },
-  { key: 'listener', name: 'Riley', color: '#FF6D00' },
-];
+interface QuickContact {
+  id: string;
+  name: string;
+  color: string;
+  mood?: string;
+  situation?: string;
+  voice_id?: string;
+}
 
-const MOCK_CALLS = [
-  { id: '1', name: 'Aanya Sharma',  initials: 'AS', color: '#4285F4', type: 'incoming', dur: '5:23',  time: '10:32 AM', group: 'Today' },
-  { id: '2', name: 'Kabir Singh',   initials: 'KS', color: '#FBBC04', type: 'outgoing', dur: '12:47', time: '9:15 AM',  group: 'Today' },
-  { id: '3', name: 'Priya Nair',    initials: 'PN', color: '#00BCD4', type: 'missed',   dur: '',      time: '8:03 AM',  group: 'Today' },
-  { id: '4', name: 'Dev Patel',     initials: 'DP', color: '#EA4335', type: 'outgoing', dur: '3:11',  time: '6:45 PM',  group: 'Yesterday' },
-  { id: '5', name: 'Meera Joshi',   initials: 'MJ', color: '#34A853', type: 'incoming', dur: '18:02', time: '2:30 PM',  group: 'Yesterday' },
-  { id: '6', name: 'Rahul Verma',   initials: 'RV', color: '#9C27B0', type: 'missed',   dur: '',      time: '11:15 AM', group: 'Yesterday' },
-];
+interface CallRecord {
+  id: string;
+  name: string;
+  initials: string;
+  color: string;
+  type: string;
+  dur: string;
+  time: string;
+  group: string;
+}
 
 function getGreetingKey(): 'morning' | 'afternoon' | 'evening' | 'night' {
   const h = new Date().getHours();
@@ -53,28 +56,34 @@ export default function HomeScreen() {
   const T = useTheme();
   const t = useStrings();
 
-  const [calls, setCalls] = useState(MOCK_CALLS);
+  const [calls, setCalls] = useState<CallRecord[]>([]);
+  const [quickDial, setQuickDial] = useState<QuickContact[]>([]);
   const [userName, setUserName] = useState('');
   const [userInitials, setUserInitials] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingCalls, setLoadingCalls] = useState(true);
+  const [loadingContacts, setLoadingContacts] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
   const [error, setError] = useState('');
 
   const fab = useFabMount(300);
+  const greetingKey = useMemo(() => getGreetingKey(), []);
 
-
+  // Load on mount + refresh on focus
   useEffect(() => {
     fab.play();
     loadUser();
   }, []);
 
-  // Load calls on mount and refresh when returning from call screens
   useEffect(() => {
     loadCalls();
-    const unsubscribe = navigation.addListener('focus', loadCalls);
+    loadQuickDial();
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadCalls();
+      loadQuickDial();
+    });
     return unsubscribe;
   }, [navigation]);
 
@@ -89,25 +98,75 @@ export default function HomeScreen() {
     }
   };
 
+  // Load real contacts for Quick Dial (first 5)
+  const loadQuickDial = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data, error } = await supabase
+        .from('contacts')
+        .select('id, name, mood, situation, voice_id')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(5);
+      if (error) throw error;
+      if (data && data.length > 0) {
+        const mapped: QuickContact[] = data.map((c: any, i: number) => ({
+          id: c.id,
+          name: c.name,
+          color: getAvatarColor(c.name),
+          mood: c.mood,
+          situation: c.situation,
+          voice_id: c.voice_id,
+        }));
+        setQuickDial(mapped);
+      } else {
+        setQuickDial([]);
+      }
+    } catch {
+      setQuickDial([]);
+    } finally {
+      setLoadingContacts(false);
+    }
+  };
+
   const loadCalls = async () => {
     try {
       setError('');
       setIsOffline(false);
       const history = await getCallHistory();
       if (history && history.length > 0) {
-        const mapped = history.map((c: any, i: number) => ({
-          id: c.id,
-          name: PERSONAS[c.persona as keyof typeof PERSONAS]?.name || c.persona,
-          initials: (PERSONAS[c.persona as keyof typeof PERSONAS]?.name || c.persona).charAt(0),
-          color: AVATAR_COLORS[i % AVATAR_COLORS.length],
-          type: 'outgoing',
-          dur: `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}`,
-          time: new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          group: 'Today',
-        }));
+        const mapped: CallRecord[] = history.map((c: any, i: number) => {
+          const contactName = c.contact_name ||
+            PERSONAS[c.persona as keyof typeof PERSONAS]?.name || c.persona;
+          const initials = contactName.split(' ').filter(Boolean)
+            .map((w: string) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
+          const callDate = new Date(c.created_at);
+          const today = new Date();
+          const yesterday = new Date(today);
+          yesterday.setDate(yesterday.getDate() - 1);
+          const isToday = callDate.toDateString() === today.toDateString();
+          const isYesterday = callDate.toDateString() === yesterday.toDateString();
+          const group = isToday ? 'Today' :
+            isYesterday ? 'Yesterday' :
+            callDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+          const dur = c.duration > 0
+            ? `${Math.floor(c.duration / 60)}:${String(c.duration % 60).padStart(2, '0')}`
+            : '';
+          return {
+            id: c.id,
+            name: contactName,
+            initials,
+            color: AVATAR_COLORS[i % AVATAR_COLORS.length],
+            type: c.status === 'missed' || c.status === 'cancelled' ? 'missed' : 'outgoing',
+            dur,
+            time: callDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            group,
+          };
+        });
         setCalls(mapped);
       } else {
-        setCalls(MOCK_CALLS);
+        setCalls([]);
       }
     } catch (err: any) {
       const msg = err?.message || '';
@@ -115,7 +174,7 @@ export default function HomeScreen() {
         setIsOffline(true);
       } else {
         setError(t.couldNotLoadHistory);
-        setCalls(MOCK_CALLS);
+        setCalls([]);
       }
     } finally {
       setLoadingCalls(false);
@@ -124,7 +183,7 @@ export default function HomeScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadCalls();
+    await Promise.all([loadCalls(), loadQuickDial()]);
     setRefreshing(false);
   }, []);
 
@@ -132,6 +191,22 @@ export default function HomeScreen() {
     setLoadingCalls(true);
     await loadCalls();
   };
+
+  const handleQuickCall = useCallback((contact: QuickContact) => {
+    navigation.navigate('Dialing', {
+      personaKey: 'friend',
+      situation: {
+        id: 'custom',
+        label: contact.situation || 'Just wanted to hear your voice',
+        emoji: '📞',
+      },
+      moodKey: (contact.mood?.toLowerCase() || 'calm') as any,
+      callType: 'listen',
+      contactId: contact.id,
+      voiceId: contact.voice_id || undefined,
+      contactName: contact.name,
+    });
+  }, [navigation]);
 
   const filteredCalls = searchQuery
     ? calls.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -141,15 +216,13 @@ export default function HomeScreen() {
 
   const getCallIconName = (type: string) =>
     type === 'outgoing' ? ICONS.callOutgoing :
-    type === 'missed'   ? ICONS.callMissed  :
-    ICONS.callIncoming;
+    type === 'missed'   ? ICONS.callMissed  : ICONS.callIncoming;
 
   const getCallColor = (type: string) =>
     type === 'missed'   ? T.endRed :
-    type === 'outgoing' ? T.answerGreen :
-    T.textSecondary;
+    type === 'outgoing' ? T.answerGreen : T.textSecondary;
 
-  const greetingKey = useMemo(() => getGreetingKey(), []);
+  const isLoadingAll = loadingCalls || loadingContacts;
 
   return (
     <SafeAreaView
@@ -161,7 +234,7 @@ export default function HomeScreen() {
         backgroundColor={T.navBg}
       />
 
-      {/* Header */}
+      {/* ── Header ── */}
       <View style={[S.header, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
         {showSearch ? (
           <View style={[S.searchActive, { backgroundColor: T.surface, borderColor: T.blue }]}>
@@ -229,18 +302,37 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* Quick Dial */}
+        {/* ── Quick Dial ── */}
         {!searchQuery && (
           <View style={S.section}>
             <View style={S.sectionHeader}>
               <Text style={[S.sectionTitle, { color: T.textPrimary }]}>{t.quickDial}</Text>
-              <TouchableOpacity hitSlop={HIT_SLOP}>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Contacts')}
+                hitSlop={HIT_SLOP}
+              >
                 <Text style={[S.sectionLink, { color: T.answerGreen }]}>{t.seeAll}</Text>
               </TouchableOpacity>
             </View>
 
-            {loadingCalls ? (
+            {isLoadingAll ? (
               <SkeletonQuickDial />
+            ) : quickDial.length === 0 ? (
+              // No contacts yet — show Add prompt
+              <TouchableOpacity
+                style={[S.addContactPrompt, {
+                  backgroundColor: T.surface,
+                  borderColor: T.divider,
+                  marginHorizontal: SPACING.xl,
+                }]}
+                onPress={() => navigation.navigate('ContactSetup')}
+                activeOpacity={0.8}
+              >
+                <Icon name={ICONS.add} size={20} color={T.answerGreen} />
+                <Text style={[S.addContactText, { color: T.answerGreen }]}>
+                  Add contacts for quick dial
+                </Text>
+              </TouchableOpacity>
             ) : (
               <ScrollView
                 horizontal
@@ -248,15 +340,18 @@ export default function HomeScreen() {
                 contentContainerStyle={S.quickDialRow}
                 decelerationRate="fast"
               >
-                {QUICK_DIAL.map(contact => (
+                {quickDial.map(contact => (
                   <TouchableOpacity
-                    key={contact.key}
+                    key={contact.id}
                     style={S.qdItem}
-                    onPress={() => navigation.navigate('Setup')}
+                    onPress={() => handleQuickCall(contact)}
                     activeOpacity={0.75}
+                    accessibilityLabel={`Call ${contact.name}`}
                   >
                     <View style={[S.qdAvatar, { backgroundColor: contact.color }]}>
-                      <Text style={S.qdInitial}>{contact.name.charAt(0)}</Text>
+                      <Text style={S.qdInitial}>
+                        {contact.name.charAt(0).toUpperCase()}
+                      </Text>
                       <View style={[S.onlineDot, { borderColor: T.navBg, backgroundColor: T.answerGreen }]} />
                     </View>
                     <Text style={[S.qdName, { color: T.textSecondary }]} numberOfLines={1}>
@@ -282,7 +377,7 @@ export default function HomeScreen() {
 
         {!searchQuery && <View style={[S.sectionDivider, { backgroundColor: T.bg }]} />}
 
-        {/* Recent Calls */}
+        {/* ── Recent Calls ── */}
         <View style={[S.historySection, { backgroundColor: T.navBg }]}>
           {!searchQuery && (
             <View style={S.sectionHeader}>
@@ -340,7 +435,10 @@ export default function HomeScreen() {
                         <Text style={S.callAvatarText}>{item.initials}</Text>
                       </View>
                       <View style={S.callInfo}>
-                        <Text style={[S.callName, { color: isMissed ? T.endRed : T.textPrimary }]} numberOfLines={1}>
+                        <Text
+                          style={[S.callName, { color: isMissed ? T.endRed : T.textPrimary }]}
+                          numberOfLines={1}
+                        >
                           {item.name}
                         </Text>
                         <View style={S.callMeta}>
@@ -374,7 +472,7 @@ export default function HomeScreen() {
         <View style={S.fabSpace} />
       </ScrollView>
 
-      {/* FAB */}
+      {/* ── FAB ── */}
       <Animated.View style={[S.fab, { transform: [{ scale: fab.scale }], opacity: fab.opacity }]}>
         <TouchableOpacity
           style={[S.fabInner, { backgroundColor: T.answerGreen, ...SHADOW.colored(T.answerGreen) }]}
@@ -386,8 +484,11 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </Animated.View>
 
-      {/* Bottom Nav */}
-      <SafeAreaView edges={['bottom']} style={[S.navWrapper, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+      {/* ── Bottom Nav ── */}
+      <SafeAreaView
+        edges={['bottom']}
+        style={[S.navWrapper, { backgroundColor: T.navBg, borderTopColor: T.divider }]}
+      >
         <View style={S.nav}>
           <TouchableOpacity style={S.navItem} accessibilityLabel={t.home} accessibilityRole="button">
             <Icon name={ICONS.home} size={22} color={T.answerGreen} />
@@ -432,6 +533,13 @@ const S = StyleSheet.create({
   sectionTitle: { fontSize: FONT.sm, fontWeight: '700', letterSpacing: 0.1 },
   sectionLink: { fontSize: FONT.xs, fontWeight: '600' },
   sectionDivider: { height: SPACING.xs },
+  addContactPrompt: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: SPACING.sm, padding: SPACING.lg, borderRadius: RADIUS.lg,
+    borderWidth: 1.5, borderStyle: 'dashed', marginBottom: SPACING.md,
+    minHeight: TOUCH.lg,
+  },
+  addContactText: { fontSize: FONT.sm, fontWeight: '500' },
   quickDialRow: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md, gap: SPACING.lg },
   qdItem: { alignItems: 'center', gap: rs(5), width: rw(52) },
   qdAvatar: { width: rw(46), height: rw(46), borderRadius: rw(23), alignItems: 'center', justifyContent: 'center', position: 'relative' },
