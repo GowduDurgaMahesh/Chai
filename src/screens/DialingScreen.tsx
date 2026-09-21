@@ -8,11 +8,14 @@ import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { PERSONAS } from '../constants/callConfig';
-import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
+import { SPACING, FONT, RADIUS, TOUCH, SCREEN_W, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
 import { useRingtone } from '../hooks/useRingtone';
 
 type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
+
+// Responsive avatar — cap at 30% of screen width
+const AVATAR = Math.min(rw(112), SCREEN_W * 0.30);
 
 export default function DialingScreen() {
   const navigation = useNavigation<any>();
@@ -25,47 +28,70 @@ export default function DialingScreen() {
   const persona = PERSONAS[personaKey];
   const T = useTheme();
   const avatarColor = getAvatarColor(contactName || persona.name);
+  const displayName = contactName || persona.name;
 
-  const ringtone = useRingtone({ autoPlay: true, loop: true, volume: 1.0, contactId });
+  useRingtone({ autoPlay: true, loop: true, volume: 1.0, contactId });
 
-  // 3 pulse rings
-  const rings = [
-    { scale: useRef(new Animated.Value(1)).current, opacity: useRef(new Animated.Value(0.35)).current },
-    { scale: useRef(new Animated.Value(1)).current, opacity: useRef(new Animated.Value(0.22)).current },
-    { scale: useRef(new Animated.Value(1)).current, opacity: useRef(new Animated.Value(0.12)).current },
-  ];
+  const ring1 = useRef(new Animated.Value(0)).current;
+  const ring2 = useRef(new Animated.Value(0)).current;
+  const ring3 = useRef(new Animated.Value(0)).current;
+  const statusDotAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    const anims = rings.map(({ scale, opacity }, i) => {
-      const anim = Animated.loop(
+    const createRingAnim = (anim: Animated.Value, delay: number) =>
+      Animated.loop(
         Animated.sequence([
-          Animated.delay(i * 400),
-          Animated.parallel([
-            Animated.timing(scale,   { toValue: 1.6,  duration: 1400, useNativeDriver: true }),
-            Animated.timing(opacity, { toValue: 0,    duration: 1400, useNativeDriver: true }),
-          ]),
-          Animated.parallel([
-            Animated.timing(scale,   { toValue: 1,    duration: 0, useNativeDriver: true }),
-            Animated.timing(opacity, { toValue: [0.35, 0.22, 0.12][i], duration: 0, useNativeDriver: true }),
-          ]),
+          Animated.delay(delay),
+          Animated.timing(anim, { toValue: 1, duration: 1600, useNativeDriver: true }),
+          Animated.timing(anim, { toValue: 0, duration: 0, useNativeDriver: true }),
         ])
       );
-      anim.start();
-      return anim;
-    });
+
+    const r1 = createRingAnim(ring1, 0);
+    const r2 = createRingAnim(ring2, 500);
+    const r3 = createRingAnim(ring3, 1000);
+    const dotPulse = Animated.loop(
+      Animated.sequence([
+        Animated.timing(statusDotAnim, { toValue: 0.3, duration: 600, useNativeDriver: true }),
+        Animated.timing(statusDotAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+      ])
+    );
+
+    r1.start(); r2.start(); r3.start(); dotPulse.start();
 
     const timer = setTimeout(() => {
       navigation.replace('InCall', {
         personaKey, situation, moodKey, callType,
         contactId, voiceId, contactName, plan,
       });
-    }, 3000);
+    }, 3200);
 
     return () => {
       clearTimeout(timer);
-      anims.forEach(a => a.stop());
+      r1.stop(); r2.stop(); r3.stop(); dotPulse.stop();
     };
   }, []);
+
+  // Ring sizes — each ring 20% larger than avatar, capped at 80% screen width
+  const makeRingStyle = (anim: Animated.Value, multiplier: number) => {
+    const size = Math.min(AVATAR + rw(multiplier * 24), SCREEN_W * 0.80);
+    return {
+      position: 'absolute' as const,
+      width: size,
+      height: size,
+      borderRadius: size / 2,
+      backgroundColor: avatarColor,
+      opacity: anim.interpolate({
+        inputRange: [0, 0.3, 1],
+        outputRange: [0, 0.16, 0],
+      }),
+      transform: [{
+        scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.1] }),
+      }],
+    };
+  };
+
+  const RING_WRAP = Math.min(AVATAR + rw(84), SCREEN_W * 0.84);
 
   return (
     <SafeAreaView
@@ -77,163 +103,161 @@ export default function DialingScreen() {
         backgroundColor={T.callBg}
       />
 
-      {/* Status row */}
-      <View style={S.statusRow}>
-        <View style={[S.statusDot, { backgroundColor: T.callStatusDot }]} />
-        <Text style={[S.statusText, { color: T.callTextMuted }]}>Calling...</Text>
+      {/* ── Status ── */}
+      <View style={S.statusBar}>
+        <Animated.View style={[
+          S.statusDot,
+          { backgroundColor: T.answerGreen, opacity: statusDotAnim },
+        ]} />
+        <Text style={[S.statusText, { color: T.callTextMuted }]}>Calling</Text>
       </View>
 
-      {/* Avatar + rings */}
-      <View style={S.centerSection}>
-        <View style={S.ringContainer}>
-          {rings.map(({ scale, opacity }, i) => (
-            <Animated.View
-              key={i}
-              style={[
-                S.ring,
-                { backgroundColor: avatarColor },
-                { transform: [{ scale }], opacity },
-              ]}
-            />
-          ))}
-          <View style={[S.avatar, { backgroundColor: avatarColor }]}>
-            <Text style={S.avatarText}>
-              {(contactName || persona.name).charAt(0).toUpperCase()}
+      {/* ── Contact identity ── */}
+      <View style={S.identitySection}>
+        <View style={[S.ringWrapper, { width: RING_WRAP, height: RING_WRAP }]}>
+          <Animated.View style={makeRingStyle(ring3, 3)} />
+          <Animated.View style={makeRingStyle(ring2, 2)} />
+          <Animated.View style={makeRingStyle(ring1, 1)} />
+          <View style={[S.avatar, {
+            width: AVATAR, height: AVATAR,
+            borderRadius: AVATAR / 2,
+            backgroundColor: avatarColor,
+          }]}>
+            <Text style={[S.avatarInitial, { fontSize: AVATAR * 0.38 }]}>
+              {displayName.charAt(0).toUpperCase()}
             </Text>
           </View>
         </View>
 
-        <Text style={[S.contactName, { color: T.callText }]} numberOfLines={1}>
-          {contactName || persona.name}
+        <Text
+          style={[S.contactName, { color: T.callText }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+        >
+          {displayName}
         </Text>
         <Text style={[S.contactSub, { color: T.callTextMuted }]} numberOfLines={1}>
-          {persona.label} · {situation.label}
+          {persona.label}
         </Text>
       </View>
 
-      {/* Controls */}
+      {/* ── Controls ── */}
       <View style={S.controlsSection}>
         <View style={S.controlRow}>
-          <TouchableOpacity
-            style={[S.controlBtn, { backgroundColor: T.callSurface, borderColor: T.callControlBorder }]}
-            activeOpacity={0.7}
-          >
-            <Icon name={ICONS.mic} size={22} color={T.callTextSub} />
-            <Text style={[S.controlLabel, { color: T.callTextMuted }]}>Mute</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[S.controlBtn, { backgroundColor: T.callSurface, borderColor: T.callControlBorder }]}
-            activeOpacity={0.7}
-          >
-            <Icon name={ICONS.speaker} size={22} color={T.callTextSub} />
-            <Text style={[S.controlLabel, { color: T.callTextMuted }]}>Speaker</Text>
-          </TouchableOpacity>
+          {[
+            { icon: ICONS.mic,     label: 'Mute' },
+            { icon: ICONS.speaker, label: 'Speaker' },
+            { icon: ICONS.keypad,  label: 'Keypad' },
+          ].map(item => (
+            <View key={item.label} style={S.controlItem}>
+              <View style={[S.controlBtn, {
+                backgroundColor: T.callSurface,
+                borderColor: T.callControlBorder,
+              }]}>
+                <Icon name={item.icon} size={rs(20)} color={T.callTextMuted} />
+              </View>
+              <Text style={[S.controlLabel, { color: T.callTextMuted }]}>{item.label}</Text>
+            </View>
+          ))}
         </View>
 
-        {/* End call */}
-        <TouchableOpacity
-          style={[S.endCallBtn, { backgroundColor: T.endRed, shadowColor: T.endRed }]}
-          onPress={() => navigation.navigate('Home')}
-          activeOpacity={0.85}
-          accessibilityLabel="End call"
-          accessibilityRole="button"
-        >
-          <Icon
-            name={ICONS.callEnd}
-            size={26}
-            color="#FFF"
-            style={{ transform: [{ rotate: '135deg' }] }}
-          />
-        </TouchableOpacity>
+        <View style={S.endCallRow}>
+          <TouchableOpacity
+            style={[S.endCallBtn, { backgroundColor: T.endRed, shadowColor: T.endRed }]}
+            onPress={() => navigation.navigate('Home')}
+            activeOpacity={0.85}
+            accessibilityLabel="End call"
+            accessibilityRole="button"
+          >
+            <Icon
+              name={ICONS.callEnd}
+              size={rs(26)}
+              color="#FFF"
+              style={{ transform: [{ rotate: '135deg' }] }}
+            />
+          </TouchableOpacity>
+          <Text style={[S.endCallLabel, { color: T.callTextMuted }]}>End</Text>
+        </View>
       </View>
     </SafeAreaView>
   );
 }
 
-const AVATAR_SIZE = rw(120);
+const END_BTN = Math.min(rw(68), SCREEN_W * 0.18);
+const CTRL_BTN = Math.min(rw(60), SCREEN_W * 0.15);
 
 const S = StyleSheet.create({
   container: { flex: 1 },
-  statusRow: {
+  statusBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: SPACING.xl,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.sm,
     gap: SPACING.sm,
   },
   statusDot: { width: rs(8), height: rs(8), borderRadius: rs(4) },
-  statusText: { fontSize: FONT.md },
-  centerSection: {
+  statusText: { fontSize: FONT.md, fontWeight: '500' },
+  identitySection: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.md,
+    paddingHorizontal: SPACING.xl,
   },
-  ringContainer: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
+  ringWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: SPACING.lg,
-  },
-  ring: {
-    position: 'absolute',
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
+    marginBottom: SPACING.md,
   },
   avatar: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
-    elevation: 4,
+    elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
   },
-  avatarText: { color: '#FFF', fontSize: rw(48), fontWeight: '300' },
+  avatarInitial: { color: '#FFF', fontWeight: '300' },
   contactName: {
     fontSize: FONT.xxxl,
     fontWeight: '300',
     letterSpacing: -0.3,
     textAlign: 'center',
-    paddingHorizontal: SPACING.xl,
+    width: '100%',
   },
-  contactSub: {
-    fontSize: FONT.sm,
-    textAlign: 'center',
-    paddingHorizontal: SPACING.xxxl,
-  },
+  contactSub: { fontSize: FONT.sm, textAlign: 'center' },
   controlsSection: {
-    paddingHorizontal: SPACING.xxl,
+    paddingHorizontal: SPACING.xl,
     paddingBottom: SPACING.xxl,
-    gap: SPACING.xl,
-    alignItems: 'center',
+    gap: SPACING.xxl,
   },
   controlRow: {
     flexDirection: 'row',
-    gap: SPACING.lg,
+    justifyContent: 'space-around',
+    alignItems: 'flex-start',
+  },
+  controlItem: {
+    alignItems: 'center',
+    gap: SPACING.sm,
+    flex: 1,
   },
   controlBtn: {
-    width: rw(100),
-    height: rw(72),
-    borderRadius: RADIUS.lg,
+    width: CTRL_BTN,
+    height: CTRL_BTN,
+    borderRadius: CTRL_BTN / 2,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: rs(6),
   },
-  controlLabel: { fontSize: FONT.xs },
+  controlLabel: { fontSize: FONT.xs, fontWeight: '500', textAlign: 'center' },
+  endCallRow: { alignItems: 'center', gap: SPACING.sm },
   endCallBtn: {
-    width: rw(72),
-    height: rw(72),
-    borderRadius: rw(36),
+    width: END_BTN,
+    height: END_BTN,
+    borderRadius: END_BTN / 2,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
@@ -241,4 +265,5 @@ const S = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 12,
   },
+  endCallLabel: { fontSize: FONT.xs, fontWeight: '500' },
 });

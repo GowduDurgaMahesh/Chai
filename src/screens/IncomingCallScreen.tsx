@@ -207,12 +207,15 @@ export default function IncomingCallScreen() {
           </View>
         </View>
 
-        {/* ── Quick actions ── */}
+                {/* ── Quick actions ── */}
         <View style={[S.quickActions, { borderTopColor: T.callDivider }]}>
           <TouchableOpacity
             style={[S.quickBtn, { backgroundColor: T.callSurface, borderColor: T.callControlBorder }]}
-            onPress={handleDecline}
+            onPress={async () => {
+              await ringtone.stop();
+            }}
             activeOpacity={0.7}
+            accessibilityLabel="Silence ringtone"
           >
             <Icon name={ICONS.micOff} size={18} color={T.callTextSub} />
             <Text style={[S.quickLabel, { color: T.callTextMuted }]}>Silence</Text>
@@ -220,10 +223,12 @@ export default function IncomingCallScreen() {
 
           <TouchableOpacity
             style={[S.quickBtn, { backgroundColor: T.callSurface, borderColor: T.callControlBorder }]}
+            onPress={handleDecline}
             activeOpacity={0.7}
+            accessibilityLabel="Decline call"
           >
-            <Icon name={ICONS.time} size={18} color={T.callTextSub} />
-            <Text style={[S.quickLabel, { color: T.callTextMuted }]}>Remind me</Text>
+            <Icon name={ICONS.callEnd} size={18} color={T.callTextSub} />
+            <Text style={[S.quickLabel, { color: T.callTextMuted }]}>Decline</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
