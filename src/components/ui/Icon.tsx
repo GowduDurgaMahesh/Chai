@@ -93,4 +93,10 @@ export const ICONS = {
   voice:        'radio-outline' as IconName,
   time:         'time-outline' as IconName,
   phone:        'phone-portrait-outline' as IconName,
+
+  // Additional semantic aliases
+  checkmark:    'checkmark' as IconName,
+  profile:      'person-outline' as IconName,
+  document:     'document-text-outline' as IconName,
+  shield:       'shield-checkmark-outline' as IconName,
 } as const;
