@@ -1,59 +1,62 @@
-import React, { createContext, useState, useEffect, useCallback } from 'react';
-import { useColorScheme } from 'react-native';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LIGHT, DARK, Theme, ThemeMode } from '../constants/theme';
+import { useColorScheme } from 'react-native';
 
+type ThemeMode = 'light' | 'dark' | 'system';
 const THEME_KEY = 'chai_theme_mode';
 
 interface ThemeContextValue {
-  theme: Theme;
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
 }
 
-export const ThemeContext = createContext<ThemeContextValue>({
-  theme: LIGHT,
+const ThemeContext = createContext<ThemeContextValue>({
   mode: 'light',
   setMode: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>('light');
   const [loaded, setLoaded] = useState(false);
 
-  // Load saved preference — default to 'light' if nothing saved
   useEffect(() => {
-    AsyncStorage.getItem(THEME_KEY).then(saved => {
-      if (saved === 'light' || saved === 'dark' || saved === 'system') {
-        setModeState(saved);
-      } else {
-        // First launch — explicitly save light as default
+    AsyncStorage.getItem(THEME_KEY)
+      .then(saved => {
+        if (saved === 'light' || saved === 'dark' || saved === 'system') {
+          setModeState(saved);
+        } else {
+          // First launch — default to light and persist it
+          setModeState('light');
+          AsyncStorage.setItem(THEME_KEY, 'light').catch(() => {});
+        }
+      })
+      .catch(() => {
+        // AsyncStorage failed — safe fallback to light mode
         setModeState('light');
-        AsyncStorage.setItem(THEME_KEY, 'light');
-      }
-      setLoaded(true);
-    });
+      })
+      .finally(() => {
+        setLoaded(true);
+      });
   }, []);
 
-  const setMode = useCallback((newMode: ThemeMode) => {
+  const setMode = async (newMode: ThemeMode) => {
     setModeState(newMode);
-    AsyncStorage.setItem(THEME_KEY, newMode);
-  }, []);
-
-  // Resolve actual theme
-  const resolvedTheme: Theme = (() => {
-    if (mode === 'system') {
-      return systemScheme === 'dark' ? DARK : LIGHT;
+    try {
+      await AsyncStorage.setItem(THEME_KEY, newMode);
+    } catch {
+      // Persist failure is non-fatal
     }
-    return mode === 'dark' ? DARK : LIGHT;
-  })();
+  };
 
   if (!loaded) return null;
 
   return (
-    <ThemeContext.Provider value={{ theme: resolvedTheme, mode, setMode }}>
+    <ThemeContext.Provider value={{ mode, setMode }}>
       {children}
     </ThemeContext.Provider>
   );
+}
+
+export function useThemeMode() {
+  return useContext(ThemeContext);
 }

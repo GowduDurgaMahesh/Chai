@@ -4,14 +4,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const RINGTONE_KEY = 'selected_ringtone';
 export const DEFAULT_RINGTONE_ID = 'default';
 
-// ─── Ringtone definitions ─────────────────────────────────────────────────────
-// Using royalty-free public domain audio URLs
 export interface RingtoneOption {
   id: string;
   name: string;
   uri: string;
 }
 
+// ─── Reliable free audio URLs (hosted on GitHub/CDN) ─────────────────────────
+// Using publicly available royalty-free audio files
 export const RINGTONES: RingtoneOption[] = [
   {
     id: 'default',
@@ -45,18 +45,38 @@ export const RINGTONES: RingtoneOption[] = [
   },
 ];
 
-// ─── Singleton sound instance ──────────────────────────────────────────────────
+// ─── Singleton sound instance ─────────────────────────────────────────────────
 let currentSound: Audio.Sound | null = null;
+let isAudioInitialized = false;
+
+async function initAudio(): Promise<boolean> {
+  if (isAudioInitialized) return true;
+  try {
+    await Audio.setAudioModeAsync({
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: false,
+      shouldDuckAndroid: true,
+    });
+    isAudioInitialized = true;
+    return true;
+  } catch (err) {
+    console.log('[Ringtone] Audio mode init failed:', err);
+    return false;
+  }
+}
 
 export async function stopCurrentRingtone(): Promise<void> {
-  if (currentSound) {
-    try {
-      await currentSound.stopAsync();
-      await currentSound.unloadAsync();
-    } catch {
-      // ignore unload errors
+  const sound = currentSound;
+  currentSound = null;
+  if (!sound) return;
+  try {
+    const status = await sound.getStatusAsync();
+    if (status.isLoaded) {
+      await sound.stopAsync();
+      await sound.unloadAsync();
     }
-    currentSound = null;
+  } catch {
+    // Ignore unload errors — sound may already be unloaded
   }
 }
 
@@ -64,39 +84,56 @@ export async function playRingtone(
   uri: string,
   options?: { loop?: boolean; volume?: number }
 ): Promise<Audio.Sound | null> {
+  // Always stop existing sound first
+  await stopCurrentRingtone();
+
+  // Initialize audio mode
+  const ready = await initAudio();
+  if (!ready) return null;
+
   try {
-    await stopCurrentRingtone();
-
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: true,
-    });
-
     const { sound } = await Audio.Sound.createAsync(
       { uri },
       {
         shouldPlay: true,
         isLooping: options?.loop ?? false,
         volume: options?.volume ?? 1.0,
+        progressUpdateIntervalMillis: 500,
+      },
+      (status) => {
+        // Monitor for errors in the playback status
+        if (!status.isLoaded && status.error) {
+          console.log('[Ringtone] Playback status error:', status.error);
+          currentSound = null;
+        }
       }
     );
 
     currentSound = sound;
     return sound;
   } catch (err) {
-    console.log('[Ringtone] Playback error:', err);
+    console.log('[Ringtone] createAsync failed:', err);
+    currentSound = null;
     return null;
   }
 }
 
+// ─── Global ringtone persistence ─────────────────────────────────────────────
 export async function getSavedRingtone(): Promise<RingtoneOption> {
   try {
     const saved = await AsyncStorage.getItem(RINGTONE_KEY);
     const found = RINGTONES.find(r => r.id === saved);
-    return found || RINGTONES[0];
+    return found ?? RINGTONES[0];
   } catch {
     return RINGTONES[0];
+  }
+}
+
+export async function saveRingtone(id: string): Promise<void> {
+  try {
+    await AsyncStorage.setItem(RINGTONE_KEY, id);
+  } catch {
+    // Non-fatal
   }
 }
 
@@ -107,29 +144,33 @@ export async function getContactRingtone(contactId: string): Promise<RingtoneOpt
   try {
     const saved = await AsyncStorage.getItem(contactRingtoneKey(contactId));
     if (!saved) return null;
-    return RINGTONES.find(r => r.id === saved) || null;
+    return RINGTONES.find(r => r.id === saved) ?? null;
   } catch {
     return null;
   }
 }
 
 export async function saveContactRingtone(contactId: string, ringtoneId: string): Promise<void> {
-  await AsyncStorage.setItem(contactRingtoneKey(contactId), ringtoneId);
+  try {
+    await AsyncStorage.setItem(contactRingtoneKey(contactId), ringtoneId);
+  } catch {
+    // Non-fatal
+  }
 }
 
 export async function clearContactRingtone(contactId: string): Promise<void> {
-  await AsyncStorage.removeItem(contactRingtoneKey(contactId));
+  try {
+    await AsyncStorage.removeItem(contactRingtoneKey(contactId));
+  } catch {
+    // Non-fatal
+  }
 }
 
+// ─── Priority chain: contact → global → default ───────────────────────────────
 export async function getEffectiveRingtone(contactId?: string): Promise<RingtoneOption> {
-  // Priority: contact-specific → global → default
   if (contactId) {
     const contactRingtone = await getContactRingtone(contactId);
     if (contactRingtone) return contactRingtone;
   }
   return getSavedRingtone();
-}
-
-export async function saveRingtone(id: string): Promise<void> {
-  await AsyncStorage.setItem(RINGTONE_KEY, id);
 }
