@@ -1,43 +1,38 @@
 import { useContext } from 'react';
+import { useColorScheme } from 'react-native';
 import { ThemeContext } from '../context/ThemeContext';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+// ─── Light theme ──────────────────────────────────────────────────────────────
 export const LIGHT = {
-  // Backgrounds
   bg:               '#FFFFFF',
   bgSecondary:      '#F8F9FA',
   surface:          '#F1F3F4',
   surfaceElevated:  '#E8EAED',
 
-  // Text
   textPrimary:      '#202124',
   textSecondary:    '#5F6368',
   textMuted:        '#9AA0A6',
   textBlue:         '#1A73E8',
   textRed:          '#D93025',
 
-  // Actions
   answerGreen:      '#16A34A',
   endRed:           '#EA4335',
   endRedDark:       '#C62828',
   blue:             '#1A73E8',
   blueLight:        '#4285F4',
 
-  // Controls
   controlBg:        '#F1F3F4',
   controlBgActive:  '#E8F0FE',
   controlBgMuted:   '#FCE8E6',
 
-  // Navigation
   navBg:            '#FFFFFF',
   navActive:        '#1A73E8',
   navInactive:      '#5F6368',
 
-  // Borders
   divider:          '#E8EAED',
 
-  // Misc
   incomingBg:       '#1C2B4A',
   incomingText:     '#FFFFFF',
   pulseRing:        'rgba(26,115,232,0.2)',
@@ -45,7 +40,6 @@ export const LIGHT = {
   white:            '#FFFFFF',
   black:            '#000000',
 
-  // ── Call screen tokens ────────────────────────────────────────────────────
   callBg:           '#FFFFFF',
   callBgSecondary:  '#F8F9FA',
   callSurface:      '#F1F3F4',
@@ -58,43 +52,37 @@ export const LIGHT = {
   callControlBorder:'#E8EAED',
 
   isDark: false,
-};
+} as const;
 
+// ─── Dark theme ───────────────────────────────────────────────────────────────
 export const DARK = {
-  // Backgrounds
   bg:               '#121212',
   bgSecondary:      '#1E1E1E',
   surface:          '#2A2A2A',
   surfaceElevated:  '#333333',
 
-  // Text
   textPrimary:      '#FFFFFF',
   textSecondary:    '#9AA0A6',
   textMuted:        '#5F6368',
   textBlue:         '#8AB4F8',
   textRed:          '#F28B82',
 
-  // Actions
   answerGreen:      '#00C853',
   endRed:           '#EA4335',
   endRedDark:       '#C62828',
   blue:             '#8AB4F8',
   blueLight:        '#8AB4F8',
 
-  // Controls
   controlBg:        'rgba(255,255,255,0.1)',
   controlBgActive:  'rgba(138,180,248,0.2)',
   controlBgMuted:   'rgba(242,139,130,0.2)',
 
-  // Navigation
   navBg:            '#1E1E1E',
   navActive:        '#8AB4F8',
   navInactive:      '#9AA0A6',
 
-  // Borders
   divider:          'rgba(255,255,255,0.08)',
 
-  // Misc
   incomingBg:       '#1C2B4A',
   incomingText:     '#FFFFFF',
   pulseRing:        'rgba(138,180,248,0.2)',
@@ -102,7 +90,6 @@ export const DARK = {
   white:            '#FFFFFF',
   black:            '#000000',
 
-  // ── Call screen tokens ────────────────────────────────────────────────────
   callBg:           '#0D1117',
   callBgSecondary:  '#161B22',
   callSurface:      'rgba(255,255,255,0.08)',
@@ -115,13 +102,19 @@ export const DARK = {
   callControlBorder:'rgba(255,255,255,0.12)',
 
   isDark: true,
-};
+} as const;
 
 export type Theme = typeof LIGHT;
 
+// ─── Hooks ────────────────────────────────────────────────────────────────────
 export function useTheme(): Theme {
   const ctx = useContext(ThemeContext);
-  return ctx.theme;
+  const colorScheme = useColorScheme();
+  // Derive the actual theme object from the stored mode
+  const effective = ctx.mode === 'system'
+    ? (colorScheme ?? 'light')
+    : ctx.mode;
+  return effective === 'dark' ? (DARK as unknown as Theme) : LIGHT;
 }
 
 export function useThemeMode(): {
@@ -132,6 +125,7 @@ export function useThemeMode(): {
   return { mode: ctx.mode, setMode: ctx.setMode };
 }
 
+// ─── Avatar color utility ─────────────────────────────────────────────────────
 export const AVATAR_COLORS = [
   '#4285F4', '#EA4335', '#FBBC04', '#34A853',
   '#FF6D00', '#9C27B0', '#00BCD4', '#E91E63',

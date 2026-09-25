@@ -1,16 +1,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useColorScheme } from 'react-native';
 
-type ThemeMode = 'light' | 'dark' | 'system';
+export type ThemeMode = 'light' | 'dark' | 'system';
+
 const THEME_KEY = 'chai_theme_mode';
 
-interface ThemeContextValue {
+export interface ThemeContextValue {
   mode: ThemeMode;
   setMode: (mode: ThemeMode) => void;
 }
 
-const ThemeContext = createContext<ThemeContextValue>({
+// ← EXPORTED so theme.ts can import it without receiving undefined
+export const ThemeContext = createContext<ThemeContextValue>({
   mode: 'light',
   setMode: () => {},
 });
@@ -25,13 +26,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         if (saved === 'light' || saved === 'dark' || saved === 'system') {
           setModeState(saved);
         } else {
-          // First launch — default to light and persist it
           setModeState('light');
           AsyncStorage.setItem(THEME_KEY, 'light').catch(() => {});
         }
       })
       .catch(() => {
-        // AsyncStorage failed — safe fallback to light mode
         setModeState('light');
       })
       .finally(() => {
@@ -44,7 +43,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       await AsyncStorage.setItem(THEME_KEY, newMode);
     } catch {
-      // Persist failure is non-fatal
+      // Non-fatal
     }
   };
 
