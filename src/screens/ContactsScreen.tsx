@@ -1,590 +1,351 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  Animated,
-  Dimensions,
+  View, Text, TouchableOpacity, FlatList,
+  StyleSheet, StatusBar, TextInput, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useTheme } from '../constants/theme';
+import { supabase } from '../services/supabase';
+import { useStrings } from '../localization/LocalizationContext';
 import {
-  useNavigation,
-  useRoute,
-  RouteProp,
-} from '@react-navigation/native';
-
-import { RootStackParamList } from '../navigation/AppNavigator';
-import { useTheme, getAvatarColor } from '../constants/theme';
-import { PERSONAS } from '../constants/callConfig';
+  ContactRow, EmptyState, SkeletonContactRow, Icon, ICONS,
+} from '../components/ui';
 import {
-  SPACING,
-  FONT,
-  rw,
-  rs,
+  SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs,
 } from '../constants/responsive';
-import { Icon, ICONS } from '../components/ui';
-import { useRingtone } from '../hooks/useRingtone';
 
-type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface Contact {
+  id: string;
+  name: string;
+  relation?: string;
+  mood?: string;
+  situation?: string;
+  voice_id?: string | null;
+  is_favorite?: boolean;
+  call_count?: number;
+  last_called_at?: string | null;
+}
 
-const { height: SH } = Dimensions.get('window');
-
-export default function DialingScreen() {
+// ─── Screen ───────────────────────────────────────────────────────────────────
+export default function ContactsScreen() {
   const navigation = useNavigation<any>();
-  const route = useRoute<DialingRouteProp>();
-
-  const {
-    personaKey,
-    situation,
-    moodKey,
-    callType,
-    contactId,
-    voiceId,
-    contactName,
-    plan,
-  } = route.params;
-
-  const persona = PERSONAS[personaKey];
-
   const T = useTheme();
+  const t = useStrings();
 
-  const avatarColor = getAvatarColor(
-    contactName || persona.name
+  const [contacts, setContacts]   = useState<Contact[]>([]);
+  const [loading, setLoading]     = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch]       = useState('');
+  const [loadError, setLoadError] = useState('');
+
+  // ── Load on focus ─────────────────────────────────────────────────────────
+  useFocusEffect(
+    useCallback(() => {
+      loadContacts(false);
+    }, [])
   );
 
-  const displayName = contactName || persona.name;
+  const loadContacts = async (isRefresh: boolean) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setLoadError('');
 
-  // Play ringtone while dialing
-  useRingtone({
-    autoPlay: true,
-    loop: true,
-    volume: 1.0,
-    contactId,
-  });
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) throw new Error('Not authenticated');
 
-  // Animated expanding rings
-  const ring1 = useRef(new Animated.Value(0)).current;
-  const ring2 = useRef(new Animated.Value(0)).current;
-  const ring3 = useRef(new Animated.Value(0)).current;
+      const { data, error: dbError } = await supabase
+        .from('contacts')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('is_favorite', { ascending: false })
+        .order('name',        { ascending: true });
 
-  // Calling status dot animation
-  const statusDotAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    const createRingAnim = (
-      anim: Animated.Value,
-      delay: number
-    ) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-
-          Animated.timing(anim, {
-            toValue: 1,
-            duration: 1600,
-            useNativeDriver: true,
-          }),
-
-          Animated.timing(anim, {
-            toValue: 0,
-            duration: 0,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-
-    const r1 = createRingAnim(ring1, 0);
-    const r2 = createRingAnim(ring2, 500);
-    const r3 = createRingAnim(ring3, 1000);
-
-    const dotPulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(statusDotAnim, {
-          toValue: 0.3,
-          duration: 600,
-          useNativeDriver: true,
-        }),
-
-        Animated.timing(statusDotAnim, {
-          toValue: 1,
-          duration: 600,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    r1.start();
-    r2.start();
-    r3.start();
-    dotPulse.start();
-
-    // Automatically move to active call
-    // after the dialing animation
-    const timer = setTimeout(() => {
-      navigation.replace('InCall', {
-        personaKey,
-        situation,
-        moodKey,
-        callType,
-        contactId,
-        voiceId,
-        contactName,
-        plan,
-      });
-    }, 3200);
-
-    return () => {
-      clearTimeout(timer);
-
-      r1.stop();
-      r2.stop();
-      r3.stop();
-      dotPulse.stop();
-    };
-  }, []);
-
-  const AVATAR = rw(112);
-
-  const RING_BASE = AVATAR + rw(24);
-
-  const makeRingStyle = (
-    anim: Animated.Value,
-    multiplier: number
-  ) => {
-    const ringSize =
-      RING_BASE + rw(multiplier * 28);
-
-    return {
-      position: 'absolute' as const,
-
-      width: ringSize,
-      height: ringSize,
-
-      borderRadius: ringSize / 2,
-
-      backgroundColor: avatarColor,
-
-      opacity: anim.interpolate({
-        inputRange: [0, 0.3, 1],
-        outputRange: [0, 0.18, 0],
-      }),
-
-      transform: [
-        {
-          scale: anim.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0.85, 1.1],
-          }),
-        },
-      ],
-    };
+      if (dbError) throw dbError;
+      setContacts(data ?? []);
+    } catch (err: any) {
+      setLoadError(err?.message ?? 'Could not load contacts');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   };
 
+  // ── Handlers ──────────────────────────────────────────────────────────────
+  const handleRowPress = useCallback((contactId: string) => {
+    navigation.navigate('ContactDetails', { contactId });
+  }, [navigation]);
+
+  const handleEditPress = useCallback((contactId: string) => {
+    navigation.navigate('EditContact', { contactId });
+  }, [navigation]);
+
+  const handleCallPress = useCallback((contact: Contact) => {
+    navigation.navigate('Dialing', {
+      personaKey:  'friend',
+      situation: {
+        id:    'custom',
+        label: contact.situation || 'Just wanted to hear your voice',
+        emoji: '📞',
+      },
+      moodKey:     (contact.mood?.toLowerCase() || 'calm') as any,
+      callType:    'listen',
+      contactId:   contact.id,
+      voiceId:     contact.voice_id ?? undefined,
+      contactName: contact.name,
+    });
+  }, [navigation]);
+
+  // ── Filter ────────────────────────────────────────────────────────────────
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return contacts;
+    return contacts.filter(c =>
+      c.name.toLowerCase().includes(q) ||
+      (c.relation?.toLowerCase() ?? '').includes(q)
+    );
+  }, [contacts, search]);
+
+  // ── List item ─────────────────────────────────────────────────────────────
+  const renderItem = useCallback(
+    ({ item, index }: { item: Contact; index: number }) => (
+      <ContactRow
+        id={item.id}
+        name={item.name}
+        relation={item.relation}
+        isFavorite={item.is_favorite}
+        isLast={index === filtered.length - 1}
+        onPress={() => handleRowPress(item.id)}
+        onEditPress={() => handleEditPress(item.id)}
+        onCallPress={() => handleCallPress(item)}
+      />
+    ),
+    [filtered.length, handleRowPress, handleEditPress, handleCallPress]
+  );
+
+  // ── Empty state ───────────────────────────────────────────────────────────
+  const ListEmpty = useCallback(() => {
+    if (loading) {
+      return (
+        <View>
+          {[1, 2, 3, 4, 5].map(i => <SkeletonContactRow key={i} />)}
+        </View>
+      );
+    }
+    if (loadError) {
+      return (
+        <EmptyState
+          emoji="⚠️"
+          title="Could not load contacts"
+          message={loadError}
+          actionLabel={t.retry}
+          onAction={() => loadContacts(false)}
+        />
+      );
+    }
+    if (search.trim()) {
+      return (
+        <EmptyState
+          emoji="🔍"
+          title={t.noResultsFound}
+          message={t.noResultsFor(search.trim())}
+        />
+      );
+    }
+    return (
+      <EmptyState
+        emoji="👥"
+        title={t.noContactsYet}
+        message={t.tapToAddContact}
+        actionLabel={t.addContact}
+        onAction={() => navigation.navigate('ContactSetup')}
+      />
+    );
+  }, [loading, loadError, search, t, navigation]);
+
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
     <SafeAreaView
-      style={[
-        S.container,
-        {
-          backgroundColor: T.callBg,
-        },
-      ]}
-      edges={['top', 'bottom']}
+      style={[S.container, { backgroundColor: T.bg }]}
+      edges={['top', 'left', 'right']}
     >
       <StatusBar
-        barStyle={
-          T.isDark
-            ? 'light-content'
-            : 'dark-content'
-        }
-        backgroundColor={T.callBg}
+        barStyle={T.isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={T.bg}
       />
 
-      {/* Top status */}
-      <View style={S.statusBar}>
-        <Animated.View
-          style={[
-            S.statusDot,
-            {
-              backgroundColor: T.answerGreen,
-              opacity: statusDotAnim,
-            },
-          ]}
-        />
-
-        <Text
-          style={[
-            S.statusText,
-            {
-              color: T.callTextMuted,
-            },
-          ]}
+      {/* Header */}
+      <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={S.headerSide}
+          hitSlop={HIT_SLOP}
+          accessibilityLabel="Go back"
         >
-          Calling
-        </Text>
-      </View>
+          <Icon name={ICONS.back} size={22} color={T.textPrimary} />
+        </TouchableOpacity>
 
-      {/* Contact identity */}
-      <View style={S.identitySection}>
-        {/* Expanding rings behind avatar */}
-        <View
-          style={[
-            S.ringWrapper,
-            {
-              width: RING_BASE + rw(84),
-              height: RING_BASE + rw(84),
-            },
-          ]}
-        >
-          <Animated.View
-            style={makeRingStyle(ring3, 3)}
-          />
-
-          <Animated.View
-            style={makeRingStyle(ring2, 2)}
-          />
-
-          <Animated.View
-            style={makeRingStyle(ring1, 1)}
-          />
-
-          {/* Avatar */}
-          <View
-            style={[
-              S.avatar,
-              {
-                width: AVATAR,
-                height: AVATAR,
-                borderRadius: AVATAR / 2,
-                backgroundColor: avatarColor,
-              },
-            ]}
-          >
-            <Text style={S.avatarInitial}>
-              {displayName
-                .charAt(0)
-                .toUpperCase()}
-            </Text>
-          </View>
-        </View>
-
-        {/* Contact name */}
-        <Text
-          style={[
-            S.contactName,
-            {
-              color: T.callText,
-            },
-          ]}
-          numberOfLines={1}
-        >
-          {displayName}
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>
+          {t.contacts}
         </Text>
 
-        {/* Persona */}
-        <Text
-          style={[
-            S.contactSub,
-            {
-              color: T.callTextMuted,
-            },
-          ]}
-          numberOfLines={1}
+        <TouchableOpacity
+          style={S.headerSide}
+          onPress={() => navigation.navigate('ContactSetup')}
+          hitSlop={HIT_SLOP}
+          accessibilityLabel="Add contact"
+          accessibilityRole="button"
         >
-          {persona.label}
-        </Text>
+          <Icon name={ICONS.add} size={24} color={T.answerGreen} />
+        </TouchableOpacity>
       </View>
 
-      {/* Controls */}
-      <View style={S.controlsSection}>
-        {/* Secondary controls */}
-        <View style={S.controlRow}>
-          {/* Mute */}
-          <View style={S.controlItem}>
-            <View
-              style={[
-                S.controlBtn,
-                {
-                  backgroundColor: T.callSurface,
-                  borderColor: T.callControlBorder,
-                },
-              ]}
-            >
-              <Icon
-                name={ICONS.mic}
-                size={22}
-                color={T.callTextMuted}
-              />
-            </View>
-
-            <Text
-              style={[
-                S.controlLabel,
-                {
-                  color: T.callTextMuted,
-                },
-              ]}
-            >
-              Mute
-            </Text>
-          </View>
-
-          {/* Speaker */}
-          <View style={S.controlItem}>
-            <View
-              style={[
-                S.controlBtn,
-                {
-                  backgroundColor: T.callSurface,
-                  borderColor: T.callControlBorder,
-                },
-              ]}
-            >
-              <Icon
-                name={ICONS.speaker}
-                size={22}
-                color={T.callTextMuted}
-              />
-            </View>
-
-            <Text
-              style={[
-                S.controlLabel,
-                {
-                  color: T.callTextMuted,
-                },
-              ]}
-            >
-              Speaker
-            </Text>
-          </View>
-
-          {/* Keypad */}
-          <View style={S.controlItem}>
-            <View
-              style={[
-                S.controlBtn,
-                {
-                  backgroundColor: T.callSurface,
-                  borderColor: T.callControlBorder,
-                },
-              ]}
-            >
-              <Icon
-                name={ICONS.keypad}
-                size={22}
-                color={T.callTextMuted}
-              />
-            </View>
-
-            <Text
-              style={[
-                S.controlLabel,
-                {
-                  color: T.callTextMuted,
-                },
-              ]}
-            >
-              Keypad
-            </Text>
-          </View>
-        </View>
-
-        {/* End call */}
-        <View style={S.endCallRow}>
-          <TouchableOpacity
-            style={S.endCallBtn}
-            onPress={() =>
-              navigation.navigate('Home')
-            }
-            activeOpacity={0.85}
-            accessibilityLabel="End call"
-            accessibilityRole="button"
-          >
-            <Icon
-              name={ICONS.callEnd}
-              size={28}
-              color="#FFF"
-              style={{
-                transform: [
-                  {
-                    rotate: '135deg',
-                  },
-                ],
-              }}
-            />
-          </TouchableOpacity>
-
-          <Text
-            style={[
-              S.endCallLabel,
-              {
-                color: T.callTextMuted,
-              },
-            ]}
-          >
-            End
-          </Text>
+      {/* Search */}
+      <View style={[S.searchWrap, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
+        <View style={[S.searchBox, { backgroundColor: T.searchBg }]}>
+          <Icon name={ICONS.search} size={16} color={T.textMuted} />
+          <TextInput
+            style={[S.searchInput, { color: T.textPrimary }]}
+            placeholder={t.searchContacts}
+            placeholderTextColor={T.textMuted}
+            value={search}
+            onChangeText={setSearch}
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+          />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch('')} hitSlop={HIT_SLOP}>
+              <Icon name={ICONS.close} size={16} color={T.textMuted} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
+
+      {/* Make a Call banner — only when contacts exist and not searching */}
+      {!search.trim() && contacts.length > 0 && !loading && (
+        <TouchableOpacity
+          style={[S.makeCallCard, { backgroundColor: T.answerGreen }]}
+          onPress={() => navigation.navigate('Setup')}
+          activeOpacity={0.85}
+          accessibilityLabel="Make a new AI call"
+          accessibilityRole="button"
+        >
+          <View style={S.makeCallIconBox}>
+            <Icon name={ICONS.call} size={20} color="#FFF" />
+          </View>
+          <View style={S.makeCallText}>
+            <Text style={S.makeCallTitle}>{t.makeACall}</Text>
+            <Text style={S.makeCallSub}>{t.startAIConversation}</Text>
+          </View>
+          <Icon name={ICONS.forward} size={18} color="rgba(255,255,255,0.7)" />
+        </TouchableOpacity>
+      )}
+
+      {/* Contact list */}
+      <FlatList
+        data={loading ? [] : filtered}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
+        ListEmptyComponent={<ListEmpty />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadContacts(true)}
+            tintColor={T.answerGreen}
+            colors={[T.answerGreen]}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={
+          (!loading && filtered.length === 0) ? S.emptyFlex : undefined
+        }
+        style={[S.list, { backgroundColor: T.bg }]}
+      />
+
+      {/* FAB — Add Contact */}
+      <TouchableOpacity
+        style={[S.fab, { backgroundColor: T.answerGreen }]}
+        onPress={() => navigation.navigate('ContactSetup')}
+        activeOpacity={0.85}
+        accessibilityLabel="Add contact"
+        accessibilityRole="button"
+      >
+        <Icon name={ICONS.add} size={18} color="#FFF" />
+        <Text style={S.fabText}>{t.addContact}</Text>
+      </TouchableOpacity>
     </SafeAreaView>
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const S = StyleSheet.create({
-  container: {
-    flex: 1,
+  container: { flex: 1 },
+
+  // Header
+  header: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+  },
+  headerSide: {
+    width: TOUCH.sm, alignItems: 'center', justifyContent: 'center',
+  },
+  headerTitle: {
+    flex: 1, fontSize: FONT.lg, fontWeight: '600',
+    textAlign: 'center', letterSpacing: -0.2,
   },
 
-  // Status
-  statusBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.sm,
-
-    gap: SPACING.sm,
+  // Search
+  searchWrap: {
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm, borderBottomWidth: 1,
   },
-
-  statusDot: {
-    width: rs(8),
-    height: rs(8),
-    borderRadius: rs(4),
+  searchBox: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
+    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, height: rs(40),
   },
+  searchInput: { flex: 1, fontSize: FONT.md, paddingVertical: 0 },
 
-  statusText: {
-    fontSize: FONT.md,
-    fontWeight: '500',
+  // Make a Call card
+  makeCallCard: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
+    marginHorizontal: SPACING.xl,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.xs,
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md,
+    minHeight: TOUCH.lg,
+    elevation: 3,
+    shadowColor: '#16A34A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
   },
-
-  // Identity
-  identitySection: {
-    flex: 1,
-
-    alignItems: 'center',
-    justifyContent: 'center',
-
-    gap: SPACING.md,
-
-    paddingHorizontal: SPACING.xl,
+  makeCallIconBox: {
+    width: rw(36), height: rw(36), borderRadius: rw(18),
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
+  makeCallText: { flex: 1, minWidth: 0 },
+  makeCallTitle: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+  makeCallSub: { color: 'rgba(255,255,255,0.8)', fontSize: FONT.xs, marginTop: rs(2) },
 
-  ringWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  // List
+  list: { flex: 1 },
+  emptyFlex: { flexGrow: 1, justifyContent: 'center' },
 
-    marginBottom: SPACING.lg,
-  },
-
-  avatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-
-    elevation: 8,
-
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-  },
-
-  avatarInitial: {
-    color: '#FFF',
-
-    fontSize: rw(44),
-    fontWeight: '300',
-  },
-
-  contactName: {
-    fontSize: FONT.xxxl,
-    fontWeight: '300',
-
-    letterSpacing: -0.3,
-
-    textAlign: 'center',
-  },
-
-  contactSub: {
-    fontSize: FONT.sm,
-
-    textAlign: 'center',
-  },
-
-  // Controls
-  controlsSection: {
-    paddingHorizontal: SPACING.xl,
-    paddingBottom: SPACING.xxl,
-
-    gap: SPACING.xxl,
-  },
-
-  controlRow: {
-    flexDirection: 'row',
-
-    justifyContent: 'space-around',
-  },
-
-  controlItem: {
-    alignItems: 'center',
-
-    gap: SPACING.sm,
-
-    width: rw(80),
-  },
-
-  controlBtn: {
-    width: rw(62),
-    height: rw(62),
-
-    borderRadius: rw(31),
-
-    borderWidth: 1,
-
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  controlLabel: {
-    fontSize: FONT.xs,
-    fontWeight: '500',
-  },
-
-  endCallRow: {
-    alignItems: 'center',
-
-    gap: SPACING.sm,
-  },
-
-  endCallBtn: {
-    width: rw(72),
-    height: rw(72),
-
-    borderRadius: rw(36),
-
-    backgroundColor: '#EF4444',
-
-    alignItems: 'center',
-    justifyContent: 'center',
-
+  // FAB
+  fab: {
+    position: 'absolute', bottom: SPACING.xxl, right: SPACING.xl,
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
     elevation: 6,
-
-    shadowColor: '#EF4444',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
+    shadowColor: '#16A34A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35, shadowRadius: 10,
   },
-
-  endCallLabel: {
-    fontSize: FONT.xs,
-    fontWeight: '500',
-  },
+  fabText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '600' },
 });
