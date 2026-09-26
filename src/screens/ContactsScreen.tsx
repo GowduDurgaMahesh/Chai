@@ -9,7 +9,7 @@ import { useTheme } from '../constants/theme';
 import { supabase } from '../services/supabase';
 import { useStrings } from '../localization/LocalizationContext';
 import {
-  ContactRow, EmptyState, SkeletonContactRow, Icon, ICONS,
+  ContactRow, SkeletonContactRow, Icon, ICONS,
 } from '../components/ui';
 import {
   SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs,
@@ -28,19 +28,69 @@ interface Contact {
   last_called_at?: string | null;
 }
 
+// ─── Empty / Error states ─────────────────────────────────────────────────────
+function EmptyContacts({
+  onAdd, t,
+}: { onAdd: () => void; t: ReturnType<typeof useStrings> }) {
+  return (
+    <View style={ES.wrap}>
+      <Text style={ES.emoji}>👥</Text>
+      <Text style={ES.title}>{t.noContactsYet}</Text>
+      <Text style={ES.msg}>{t.tapToAddContact}</Text>
+      <TouchableOpacity style={ES.btn} onPress={onAdd} activeOpacity={0.85}>
+        <Text style={ES.btnText}>{t.addContact}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function ErrorContacts({
+  message, onRetry, t,
+}: { message: string; onRetry: () => void; t: ReturnType<typeof useStrings> }) {
+  return (
+    <View style={ES.wrap}>
+      <Text style={ES.emoji}>⚠️</Text>
+      <Text style={ES.title}>Could not load contacts</Text>
+      <Text style={ES.msg}>{message}</Text>
+      <TouchableOpacity style={ES.btn} onPress={onRetry} activeOpacity={0.85}>
+        <Text style={ES.btnText}>{t.retry}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function NoResults({ query, t }: { query: string; t: ReturnType<typeof useStrings> }) {
+  return (
+    <View style={ES.wrap}>
+      <Text style={ES.emoji}>🔍</Text>
+      <Text style={ES.title}>{t.noResultsFound}</Text>
+      <Text style={ES.msg}>{t.noResultsFor(query)}</Text>
+    </View>
+  );
+}
+
+const ES = StyleSheet.create({
+  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACING.xxxl, gap: SPACING.md },
+  emoji: { fontSize: 48, marginBottom: SPACING.sm },
+  title: { fontSize: FONT.xl, fontWeight: '600', color: '#202124', textAlign: 'center', letterSpacing: -0.2 },
+  msg:   { fontSize: FONT.sm, color: '#9AA0A6', textAlign: 'center', lineHeight: 20 },
+  btn:   { marginTop: SPACING.sm, backgroundColor: '#16A34A', borderRadius: RADIUS.pill, paddingHorizontal: SPACING.xxl, paddingVertical: SPACING.md, minHeight: TOUCH.md },
+  btnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+});
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function ContactsScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const t = useStrings();
 
-  const [contacts, setContacts]   = useState<Contact[]>([]);
-  const [loading, setLoading]     = useState(true);
+  const [contacts, setContacts]     = useState<Contact[]>([]);
+  const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [search, setSearch]       = useState('');
-  const [loadError, setLoadError] = useState('');
+  const [search, setSearch]         = useState('');
+  const [loadError, setLoadError]   = useState('');
 
-  // ── Load on focus ─────────────────────────────────────────────────────────
+  // ── Load on every focus ───────────────────────────────────────────────────
   useFocusEffect(
     useCallback(() => {
       loadContacts(false);
@@ -49,24 +99,24 @@ export default function ContactsScreen() {
 
   const loadContacts = async (isRefresh: boolean) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setLoadError('');
+    else { setLoading(true); setLoadError(''); }
 
     try {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError || !user) throw new Error('Not authenticated');
+      const { data: { user }, error: authErr } = await supabase.auth.getUser();
+      if (authErr || !user) throw new Error('Not authenticated');
 
-      const { data, error: dbError } = await supabase
+      const { data, error: dbErr } = await supabase
         .from('contacts')
-        .select('*')
+        .select('id, name, relation, mood, situation, voice_id, is_favorite, call_count, last_called_at')
         .eq('user_id', user.id)
         .order('is_favorite', { ascending: false })
         .order('name',        { ascending: true });
 
-      if (dbError) throw dbError;
+      if (dbErr) throw new Error(dbErr.message);
       setContacts(data ?? []);
+      setLoadError('');
     } catch (err: any) {
-      setLoadError(err?.message ?? 'Could not load contacts');
+      setLoadError(err?.message ?? 'Unknown error');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -90,7 +140,7 @@ export default function ContactsScreen() {
         label: contact.situation || 'Just wanted to hear your voice',
         emoji: '📞',
       },
-      moodKey:     (contact.mood?.toLowerCase() || 'calm') as any,
+      moodKey:     (contact.mood?.toLowerCase() ?? 'calm') as any,
       callType:    'listen',
       contactId:   contact.id,
       voiceId:     contact.voice_id ?? undefined,
@@ -117,55 +167,64 @@ export default function ContactsScreen() {
         relation={item.relation}
         isFavorite={item.is_favorite}
         isLast={index === filtered.length - 1}
-        onPress={() => handleRowPress(item.id)}
-        onEditPress={() => handleEditPress(item.id)}
-        onCallPress={() => handleCallPress(item)}
+        onPress={()       => handleRowPress(item.id)}
+        onEditPress={()   => handleEditPress(item.id)}
+        onCallPress={()   => handleCallPress(item)}
       />
     ),
     [filtered.length, handleRowPress, handleEditPress, handleCallPress]
   );
 
-  // ── Empty state ───────────────────────────────────────────────────────────
-  const ListEmpty = useCallback(() => {
-    if (loading) {
-      return (
-        <View>
-          {[1, 2, 3, 4, 5].map(i => <SkeletonContactRow key={i} />)}
+  // ── Skeleton ──────────────────────────────────────────────────────────────
+  const SkeletonList = () => (
+    <View>
+      {[1,2,3,4,5].map(i => (
+        <View
+          key={i}
+          style={[SK.row, { borderBottomColor: T.divider }]}
+        >
+          <View style={[SK.avatar, { backgroundColor: T.surface }]} />
+          <View style={SK.lines}>
+            <View style={[SK.line1, { backgroundColor: T.surface }]} />
+            <View style={[SK.line2, { backgroundColor: T.surface }]} />
+          </View>
         </View>
-      );
-    }
+      ))}
+    </View>
+  );
+
+  // ── Body content ──────────────────────────────────────────────────────────
+  const renderBody = () => {
+    if (loading) return <SkeletonList />;
+
     if (loadError) {
       return (
-        <EmptyState
-          emoji="⚠️"
-          title="Could not load contacts"
+        <ErrorContacts
           message={loadError}
-          actionLabel={t.retry}
-          onAction={() => loadContacts(false)}
+          onRetry={() => loadContacts(false)}
+          t={t}
         />
       );
     }
-    if (search.trim()) {
-      return (
-        <EmptyState
-          emoji="🔍"
-          title={t.noResultsFound}
-          message={t.noResultsFor(search.trim())}
-        />
-      );
-    }
-    return (
-      <EmptyState
-        emoji="👥"
-        title={t.noContactsYet}
-        message={t.tapToAddContact}
-        actionLabel={t.addContact}
-        onAction={() => navigation.navigate('ContactSetup')}
-      />
-    );
-  }, [loading, loadError, search, t, navigation]);
 
-  // ── Render ────────────────────────────────────────────────────────────────
+    if (contacts.length === 0) {
+      return (
+        <EmptyContacts
+          onAdd={() => navigation.navigate('ContactSetup')}
+          t={t}
+        />
+      );
+    }
+
+    if (search.trim() && filtered.length === 0) {
+      return <NoResults query={search.trim()} t={t} />;
+    }
+
+    return null; // FlatList handles the data case
+  };
+
+  const showFlatList = !loading && !loadError && contacts.length > 0;
+
   return (
     <SafeAreaView
       style={[S.container, { backgroundColor: T.bg }]}
@@ -186,11 +245,9 @@ export default function ContactsScreen() {
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
-
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>
           {t.contacts}
         </Text>
-
         <TouchableOpacity
           style={S.headerSide}
           onPress={() => navigation.navigate('ContactSetup')}
@@ -202,36 +259,36 @@ export default function ContactsScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Search */}
-      <View style={[S.searchWrap, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
-        <View style={[S.searchBox, { backgroundColor: T.searchBg }]}>
-          <Icon name={ICONS.search} size={16} color={T.textMuted} />
-          <TextInput
-            style={[S.searchInput, { color: T.textPrimary }]}
-            placeholder={t.searchContacts}
-            placeholderTextColor={T.textMuted}
-            value={search}
-            onChangeText={setSearch}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-          />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')} hitSlop={HIT_SLOP}>
-              <Icon name={ICONS.close} size={16} color={T.textMuted} />
-            </TouchableOpacity>
-          )}
+      {/* Search — only when contacts exist */}
+      {!loading && !loadError && contacts.length > 0 && (
+        <View style={[S.searchWrap, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
+          <View style={[S.searchBox, { backgroundColor: T.searchBg }]}>
+            <Icon name={ICONS.search} size={16} color={T.textMuted} />
+            <TextInput
+              style={[S.searchInput, { color: T.textPrimary }]}
+              placeholder={t.searchContacts}
+              placeholderTextColor={T.textMuted}
+              value={search}
+              onChangeText={setSearch}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="none"
+            />
+            {search.length > 0 && (
+              <TouchableOpacity onPress={() => setSearch('')} hitSlop={HIT_SLOP}>
+                <Icon name={ICONS.close} size={16} color={T.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
-      </View>
+      )}
 
       {/* Make a Call banner — only when contacts exist and not searching */}
-      {!search.trim() && contacts.length > 0 && !loading && (
+      {!loading && !loadError && contacts.length > 0 && !search.trim() && (
         <TouchableOpacity
           style={[S.makeCallCard, { backgroundColor: T.answerGreen }]}
           onPress={() => navigation.navigate('Setup')}
           activeOpacity={0.85}
-          accessibilityLabel="Make a new AI call"
-          accessibilityRole="button"
         >
           <View style={S.makeCallIconBox}>
             <Icon name={ICONS.call} size={20} color="#FFF" />
@@ -244,29 +301,35 @@ export default function ContactsScreen() {
         </TouchableOpacity>
       )}
 
-      {/* Contact list */}
-      <FlatList
-        data={loading ? [] : filtered}
-        keyExtractor={item => item.id}
-        renderItem={renderItem}
-        ListEmptyComponent={<ListEmpty />}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => loadContacts(true)}
-            tintColor={T.answerGreen}
-            colors={[T.answerGreen]}
-          />
-        }
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={
-          (!loading && filtered.length === 0) ? S.emptyFlex : undefined
-        }
-        style={[S.list, { backgroundColor: T.bg }]}
-      />
+      {/* Body */}
+      {showFlatList ? (
+        <FlatList
+          data={filtered}
+          keyExtractor={item => item.id}
+          renderItem={renderItem}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadContacts(true)}
+              tintColor={T.answerGreen}
+              colors={[T.answerGreen]}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={
+            search.trim() ? <NoResults query={search.trim()} t={t} /> : null
+          }
+          style={[S.list, { backgroundColor: T.bg }]}
+          contentContainerStyle={filtered.length === 0 ? S.emptyFlex : undefined}
+        />
+      ) : (
+        <View style={S.bodyWrap}>
+          {renderBody()}
+        </View>
+      )}
 
-      {/* FAB — Add Contact */}
+      {/* FAB — always visible */}
       <TouchableOpacity
         style={[S.fab, { backgroundColor: T.answerGreen }]}
         onPress={() => navigation.navigate('ContactSetup')}
@@ -281,24 +344,31 @@ export default function ContactsScreen() {
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+// ─── Skeleton styles ──────────────────────────────────────────────────────────
+const SK = StyleSheet.create({
+  row: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
+    borderBottomWidth: 1, gap: SPACING.md, minHeight: TOUCH.lg,
+  },
+  avatar: { width: rw(44), height: rw(44), borderRadius: rw(22), flexShrink: 0 },
+  lines: { flex: 1, gap: SPACING.sm },
+  line1: { height: rs(14), borderRadius: RADIUS.sm, width: '55%' },
+  line2: { height: rs(11), borderRadius: RADIUS.sm, width: '35%' },
+});
+
+// ─── Main styles ──────────────────────────────────────────────────────────────
 const S = StyleSheet.create({
   container: { flex: 1 },
-
-  // Header
   header: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
-  headerSide: {
-    width: TOUCH.sm, alignItems: 'center', justifyContent: 'center',
-  },
+  headerSide: { width: TOUCH.sm, alignItems: 'center', justifyContent: 'center' },
   headerTitle: {
     flex: 1, fontSize: FONT.lg, fontWeight: '600',
     textAlign: 'center', letterSpacing: -0.2,
   },
-
-  // Search
   searchWrap: {
     paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm, borderBottomWidth: 1,
   },
@@ -307,21 +377,13 @@ const S = StyleSheet.create({
     borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, height: rs(40),
   },
   searchInput: { flex: 1, fontSize: FONT.md, paddingVertical: 0 },
-
-  // Make a Call card
   makeCallCard: {
     flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    marginHorizontal: SPACING.xl,
-    marginTop: SPACING.md,
-    marginBottom: SPACING.xs,
-    borderRadius: RADIUS.lg,
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md,
-    minHeight: TOUCH.lg,
-    elevation: 3,
-    shadowColor: '#16A34A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
+    marginHorizontal: SPACING.xl, marginTop: SPACING.md, marginBottom: SPACING.xs,
+    borderRadius: RADIUS.lg, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md,
+    minHeight: TOUCH.lg, elevation: 3,
+    shadowColor: '#16A34A', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25, shadowRadius: 6,
   },
   makeCallIconBox: {
     width: rw(36), height: rw(36), borderRadius: rw(18),
@@ -331,21 +393,15 @@ const S = StyleSheet.create({
   makeCallText: { flex: 1, minWidth: 0 },
   makeCallTitle: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
   makeCallSub: { color: 'rgba(255,255,255,0.8)', fontSize: FONT.xs, marginTop: rs(2) },
-
-  // List
   list: { flex: 1 },
   emptyFlex: { flexGrow: 1, justifyContent: 'center' },
-
-  // FAB
+  bodyWrap: { flex: 1 },
   fab: {
     position: 'absolute', bottom: SPACING.xxl, right: SPACING.xl,
     flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
-    elevation: 6,
-    shadowColor: '#16A34A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35, shadowRadius: 10,
+    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
+    elevation: 6, shadowColor: '#16A34A',
+    shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 10,
   },
   fabText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '600' },
 });
