@@ -1,32 +1,143 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, StatusBar,
+  View, Text, TouchableOpacity, StyleSheet,
+  StatusBar, Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
 import { Icon, ICONS } from '../components/ui';
-import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
+import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, SCREEN_W, rw, rs } from '../constants/responsive';
 
-const KEYS = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-  ['*', '0', '#'],
+// ─── Key definitions ──────────────────────────────────────────────────────────
+const ROWS = [
+  [
+    { digit: '1', sub: '' },
+    { digit: '2', sub: 'ABC' },
+    { digit: '3', sub: 'DEF' },
+  ],
+  [
+    { digit: '4', sub: 'GHI' },
+    { digit: '5', sub: 'JKL' },
+    { digit: '6', sub: 'MNO' },
+  ],
+  [
+    { digit: '7', sub: 'PQRS' },
+    { digit: '8', sub: 'TUV' },
+    { digit: '9', sub: 'WXYZ' },
+  ],
+  [
+    { digit: '*', sub: '' },
+    { digit: '0', sub: '+' },
+    { digit: '#', sub: '' },
+  ],
 ];
 
+// ─── Key button ───────────────────────────────────────────────────────────────
+interface KeyBtnProps {
+  digit: string;
+  sub: string;
+  size: number;
+  onPress: (d: string) => void;
+  onLongPress?: (d: string) => void;
+  textColor: string;
+  subColor: string;
+  bgColor: string;
+}
+
+function KeyBtn({ digit, sub, size, onPress, onLongPress, textColor, subColor, bgColor }: KeyBtnProps) {
+  const isSymbol = digit === '*' || digit === '#';
+  return (
+    <TouchableOpacity
+      style={[
+        KB.btn,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: bgColor,
+        },
+      ]}
+      onPress={() => { Vibration.vibrate(10); onPress(digit); }}
+      onLongPress={() => onLongPress?.(digit)}
+      delayLongPress={400}
+      activeOpacity={0.55}
+      accessibilityLabel={digit}
+      accessibilityRole="button"
+    >
+      <Text style={[
+        KB.digit,
+        {
+          color: textColor,
+          fontSize: isSymbol ? FONT.xl : FONT.xxl,
+          fontWeight: isSymbol ? '400' : '300',
+        },
+      ]}>
+        {digit}
+      </Text>
+      {sub ? (
+        <Text style={[KB.sub, { color: subColor }]}>{sub}</Text>
+      ) : null}
+    </TouchableOpacity>
+  );
+}
+
+const KB = StyleSheet.create({
+  btn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: rs(1),
+  },
+  digit: { letterSpacing: 0.5 },
+  sub: { fontSize: rs(9), fontWeight: '600', letterSpacing: 1.2, marginTop: rs(-2) },
+});
+
+// ─── Main screen ──────────────────────────────────────────────────────────────
 export default function DialPadScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const [num, setNum] = useState('');
+  const deleteTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const handleKey = useCallback((k: string) => {
     setNum(n => (n + k).slice(0, 15));
   }, []);
 
+  const handleLongPress0 = useCallback(() => {
+    // Long press 0 → insert +
+    setNum(n => (n + '+').slice(0, 15));
+    Vibration.vibrate(20);
+  }, []);
+
   const handleDelete = useCallback(() => {
     setNum(n => n.slice(0, -1));
+    Vibration.vibrate(10);
   }, []);
+
+  const handleLongPressDelete = useCallback(() => {
+    // Long press delete → clear all
+    setNum('');
+    Vibration.vibrate(40);
+  }, []);
+
+  const handleCall = useCallback(() => {
+    if (!num) return;
+    navigation.navigate('Setup');
+  }, [num, navigation]);
+
+  // Key button size — responsive, fit 3 per row with gap
+  const GAP = SPACING.md;
+  const H_PAD = SPACING.xl * 2;
+  const KEY_SIZE = Math.min(
+    Math.floor((SCREEN_W - H_PAD - GAP * 2) / 3),
+    rw(76)
+  );
+
+  // Call button size
+  const CALL_SIZE = Math.min(rw(68), SCREEN_W * 0.18);
+
+  // Format display number with spaces for readability
+  const displayNum = num.replace(/(\d{3})(?=\d)/g, '$1 ').trim();
 
   return (
     <SafeAreaView
@@ -38,7 +149,7 @@ export default function DialPadScreen() {
         backgroundColor={T.bg}
       />
 
-      {/* Header */}
+      {/* ── Header ── */}
       <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
@@ -53,83 +164,118 @@ export default function DialPadScreen() {
         <View style={S.headerSide} />
       </View>
 
-      {/* Number display */}
-      <View style={S.numDisplay}>
+      {/* ── Number display ── */}
+      <View style={S.displayRow}>
         <Text
-          style={[S.numText, { color: T.textPrimary }]}
+          style={[
+            S.displayText,
+            { color: num ? T.textPrimary : T.textMuted },
+          ]}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.5}
-          accessibilityLabel={num ? `Entered: ${num}` : 'No number entered'}
+          accessibilityLabel={num ? `Dialing: ${num}` : 'Enter a number'}
         >
-          {num || ' '}
+          {displayNum || 'Enter number'}
         </Text>
+
+        {/* Backspace — only when there is a number */}
+        {num.length > 0 ? (
+          <TouchableOpacity
+            style={[S.backspaceBtn, { backgroundColor: T.surface }]}
+            onPress={handleDelete}
+            onLongPress={handleLongPressDelete}
+            delayLongPress={500}
+            hitSlop={HIT_SLOP}
+            activeOpacity={0.6}
+            accessibilityLabel="Delete last digit"
+            accessibilityRole="button"
+          >
+            <Icon name={ICONS.backspace} size={20} color={T.textSecondary} />
+          </TouchableOpacity>
+        ) : (
+          <View style={S.backspaceBtn} />
+        )}
       </View>
 
-      {/* Key grid */}
+      {/* ── Dial grid ── */}
       <View style={S.gridWrapper}>
-        {KEYS.map((row, rowIndex) => (
-          <View key={rowIndex} style={S.row}>
-            {row.map(k => (
-              <TouchableOpacity
-                key={k}
-                style={[S.key, { backgroundColor: T.surface }]}
-                onPress={() => handleKey(k)}
-                activeOpacity={0.55}
-                accessibilityLabel={k}
-                accessibilityRole="button"
-              >
-                <Text style={[S.keyText, { color: T.textPrimary }]}>{k}</Text>
-              </TouchableOpacity>
+        {ROWS.map((row, ri) => (
+          <View key={ri} style={[S.gridRow, { gap: GAP }]}>
+            {row.map(({ digit, sub }) => (
+              <KeyBtn
+                key={digit}
+                digit={digit}
+                sub={digit === '0' ? '+' : sub}
+                size={KEY_SIZE}
+                onPress={handleKey}
+                onLongPress={digit === '0' ? handleLongPress0 : undefined}
+                textColor={T.textPrimary}
+                subColor={T.textMuted}
+                bgColor={T.surface}
+              />
             ))}
           </View>
         ))}
       </View>
 
-      {/* Action row — call + delete */}
-      <View style={S.actionRow}>
-        {/* Left slot — empty placeholder */}
-        <View style={S.actionSlot} />
+      {/* ── Bottom — call button ── */}
+      <View style={S.bottomRow}>
+        {/* Left slot — empty, keeps call centred */}
+        <View style={{ width: CALL_SIZE }} />
 
         {/* Call button */}
         <TouchableOpacity
           style={[
             S.callBtn,
-            { backgroundColor: num ? T.answerGreen : T.surface,
-              shadowColor: num ? T.answerGreen : 'transparent' },
+            {
+              width: CALL_SIZE,
+              height: CALL_SIZE,
+              borderRadius: CALL_SIZE / 2,
+              backgroundColor: num ? T.answerGreen : T.surface,
+              elevation: num ? 6 : 0,
+              shadowColor: T.answerGreen,
+              shadowOpacity: num ? 0.4 : 0,
+              shadowOffset: { width: 0, height: 4 },
+              shadowRadius: 12,
+            },
           ]}
-          onPress={() => { if (num) navigation.navigate('Setup'); }}
+          onPress={handleCall}
           activeOpacity={0.85}
           disabled={!num}
-          accessibilityLabel="Start call"
+          accessibilityLabel={num ? 'Start call' : 'Enter a number to call'}
           accessibilityRole="button"
         >
-          <Icon name={ICONS.call} size={26} color={num ? '#FFF' : T.textMuted} />
+          <Icon
+            name={ICONS.call}
+            size={rs(26)}
+            color={num ? '#FFF' : T.textMuted}
+          />
         </TouchableOpacity>
 
-        {/* Right slot — delete button */}
-        <View style={S.actionSlot}>
-          {num.length > 0 && (
-            <TouchableOpacity
-              style={[S.deleteBtn, { backgroundColor: T.surface }]}
-              onPress={handleDelete}
-              activeOpacity={0.7}
-              hitSlop={HIT_SLOP}
-              accessibilityLabel="Delete last digit"
-              accessibilityRole="button"
-            >
-              <Icon name={ICONS.backspace} size={20} color={T.textSecondary} />
-            </TouchableOpacity>
-          )}
-        </View>
+        {/* Right slot — contacts shortcut */}
+        <TouchableOpacity
+          style={[
+            S.contactsBtn,
+            { width: CALL_SIZE, backgroundColor: T.surface },
+          ]}
+          onPress={() => navigation.navigate('Contacts')}
+          activeOpacity={0.7}
+          accessibilityLabel="Open contacts"
+          accessibilityRole="button"
+        >
+          <Icon name={ICONS.contacts} size={rs(22)} color={T.textSecondary} />
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const S = StyleSheet.create({
   container: { flex: 1 },
 
+  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -150,72 +296,62 @@ const S = StyleSheet.create({
     letterSpacing: -0.2,
   },
 
-  numDisplay: {
-    paddingHorizontal: SPACING.xxxl,
-    paddingVertical: SPACING.xl,
+  // Number display
+  displayRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    minHeight: rw(68),
-    justifyContent: 'center',
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.xl,
+    paddingBottom: SPACING.md,
+    gap: SPACING.md,
+    minHeight: rw(64),
   },
-  numText: {
-    fontSize: FONT.display,
+  displayText: {
+    flex: 1,
+    fontSize: FONT.xxxl,
     fontWeight: '300',
-    letterSpacing: rs(4),
+    letterSpacing: rs(3),
     textAlign: 'center',
   },
+  backspaceBtn: {
+    width: TOUCH.sm,
+    height: TOUCH.sm,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
+  // Grid
   gridWrapper: {
     flex: 1,
     paddingHorizontal: SPACING.xl,
     justifyContent: 'center',
-    gap: rs(4),
+    gap: SPACING.sm,
   },
-  row: {
+  gridRow: {
     flexDirection: 'row',
-    gap: rs(4),
-  },
-  key: {
-    flex: 1,
-    height: rw(66),
+    justifyContent: 'space-around',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: RADIUS.md,
-  },
-  keyText: {
-    fontSize: FONT.xxl,
-    fontWeight: '300',
   },
 
-  actionRow: {
+  // Bottom
+  bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xxxl,
-    paddingVertical: SPACING.xl,
+    justifyContent: 'space-around',
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.lg,
     paddingBottom: SPACING.xxl,
   },
-  actionSlot: {
-    width: rw(56),
-    height: rw(56),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   callBtn: {
-    width: rw(68),
-    height: rw(68),
-    borderRadius: rw(34),
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
   },
-  deleteBtn: {
-    width: rw(48),
-    height: rw(48),
-    borderRadius: rw(24),
+  contactsBtn: {
+    height: TOUCH.lg,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: SPACING.md,
   },
 });
