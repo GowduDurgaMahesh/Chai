@@ -11,11 +11,13 @@ import { PERSONAS } from '../constants/callConfig';
 import { SPACING, FONT, RADIUS, TOUCH, SCREEN_W, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
 import { useRingtone } from '../hooks/useRingtone';
+import { saveCallHistory } from '../services/supabase';
 
 type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
 
-// Responsive avatar — cap at 30% of screen width
 const AVATAR = Math.min(rw(112), SCREEN_W * 0.30);
+const END_BTN = Math.min(rw(68), SCREEN_W * 0.18);
+const CTRL_BTN = Math.min(rw(60), SCREEN_W * 0.15);
 
 export default function DialingScreen() {
   const navigation = useNavigation<any>();
@@ -30,7 +32,8 @@ export default function DialingScreen() {
   const avatarColor = getAvatarColor(contactName || persona.name);
   const displayName = contactName || persona.name;
 
-  useRingtone({ autoPlay: true, loop: true, volume: 1.0, contactId });
+  const ringtone = useRingtone({ autoPlay: true, loop: true, volume: 1.0, contactId });
+  const callSaved = useRef(false);
 
   const ring1 = useRef(new Animated.Value(0)).current;
   const ring2 = useRef(new Animated.Value(0)).current;
@@ -53,12 +56,13 @@ export default function DialingScreen() {
     const dotPulse = Animated.loop(
       Animated.sequence([
         Animated.timing(statusDotAnim, { toValue: 0.3, duration: 600, useNativeDriver: true }),
-        Animated.timing(statusDotAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+        Animated.timing(statusDotAnim, { toValue: 1,   duration: 600, useNativeDriver: true }),
       ])
     );
 
     r1.start(); r2.start(); r3.start(); dotPulse.start();
 
+    // Auto-connect after dialing animation
     const timer = setTimeout(() => {
       navigation.replace('InCall', {
         personaKey, situation, moodKey, callType,
@@ -72,18 +76,35 @@ export default function DialingScreen() {
     };
   }, []);
 
-  // Ring sizes — each ring 20% larger than avatar, capped at 80% screen width
+  const handleEndDuringDialing = async () => {
+    if (callSaved.current) return;
+    callSaved.current = true;
+    await ringtone.stop();
+    try {
+      await saveCallHistory({
+        persona: personaKey,
+        mood: moodKey,
+        situation: situation.label,
+        call_type: callType,
+        duration: 0,
+        status: 'cancelled',
+        contact_id: contactId,
+        contact_name: contactName,
+      });
+    } catch (err) {
+      console.log('[Dialing] Save cancelled error:', err);
+    }
+    navigation.navigate('Home');
+  };
+
   const makeRingStyle = (anim: Animated.Value, multiplier: number) => {
     const size = Math.min(AVATAR + rw(multiplier * 24), SCREEN_W * 0.80);
     return {
       position: 'absolute' as const,
-      width: size,
-      height: size,
-      borderRadius: size / 2,
+      width: size, height: size, borderRadius: size / 2,
       backgroundColor: avatarColor,
       opacity: anim.interpolate({
-        inputRange: [0, 0.3, 1],
-        outputRange: [0, 0.16, 0],
+        inputRange: [0, 0.3, 1], outputRange: [0, 0.16, 0],
       }),
       transform: [{
         scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.1] }),
@@ -103,7 +124,7 @@ export default function DialingScreen() {
         backgroundColor={T.callBg}
       />
 
-      {/* ── Status ── */}
+      {/* Status */}
       <View style={S.statusBar}>
         <Animated.View style={[
           S.statusDot,
@@ -112,7 +133,7 @@ export default function DialingScreen() {
         <Text style={[S.statusText, { color: T.callTextMuted }]}>Calling</Text>
       </View>
 
-      {/* ── Contact identity ── */}
+      {/* Identity */}
       <View style={S.identitySection}>
         <View style={[S.ringWrapper, { width: RING_WRAP, height: RING_WRAP }]}>
           <Animated.View style={makeRingStyle(ring3, 3)} />
@@ -128,7 +149,6 @@ export default function DialingScreen() {
             </Text>
           </View>
         </View>
-
         <Text
           style={[S.contactName, { color: T.callText }]}
           numberOfLines={1}
@@ -142,7 +162,7 @@ export default function DialingScreen() {
         </Text>
       </View>
 
-      {/* ── Controls ── */}
+      {/* Controls */}
       <View style={S.controlsSection}>
         <View style={S.controlRow}>
           {[
@@ -165,7 +185,7 @@ export default function DialingScreen() {
         <View style={S.endCallRow}>
           <TouchableOpacity
             style={[S.endCallBtn, { backgroundColor: T.endRed, shadowColor: T.endRed }]}
-            onPress={() => navigation.navigate('Home')}
+            onPress={handleEndDuringDialing}
             activeOpacity={0.85}
             accessibilityLabel="End call"
             accessibilityRole="button"
@@ -184,86 +204,48 @@ export default function DialingScreen() {
   );
 }
 
-const END_BTN = Math.min(rw(68), SCREEN_W * 0.18);
-const CTRL_BTN = Math.min(rw(60), SCREEN_W * 0.15);
-
 const S = StyleSheet.create({
   container: { flex: 1 },
   statusBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.sm,
-    gap: SPACING.sm,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    paddingTop: SPACING.lg, paddingBottom: SPACING.sm, gap: SPACING.sm,
   },
   statusDot: { width: rs(8), height: rs(8), borderRadius: rs(4) },
   statusText: { fontSize: FONT.md, fontWeight: '500' },
   identitySection: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.md,
-    paddingHorizontal: SPACING.xl,
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    gap: SPACING.md, paddingHorizontal: SPACING.xl,
   },
-  ringWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACING.md,
-  },
+  ringWrapper: { alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md },
   avatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
+    alignItems: 'center', justifyContent: 'center', elevation: 8,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12, shadowRadius: 16,
   },
   avatarInitial: { color: '#FFF', fontWeight: '300' },
   contactName: {
-    fontSize: FONT.xxxl,
-    fontWeight: '300',
-    letterSpacing: -0.3,
-    textAlign: 'center',
-    width: '100%',
+    fontSize: FONT.xxxl, fontWeight: '300', letterSpacing: -0.3,
+    textAlign: 'center', width: '100%',
   },
   contactSub: { fontSize: FONT.sm, textAlign: 'center' },
   controlsSection: {
-    paddingHorizontal: SPACING.xl,
-    paddingBottom: SPACING.xxl,
-    gap: SPACING.xxl,
+    paddingHorizontal: SPACING.xl, paddingBottom: SPACING.xxl, gap: SPACING.xxl,
   },
   controlRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'flex-start',
+    flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-start',
   },
-  controlItem: {
-    alignItems: 'center',
-    gap: SPACING.sm,
-    flex: 1,
-  },
+  controlItem: { alignItems: 'center', gap: SPACING.sm, flex: 1 },
   controlBtn: {
-    width: CTRL_BTN,
-    height: CTRL_BTN,
-    borderRadius: CTRL_BTN / 2,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: CTRL_BTN, height: CTRL_BTN, borderRadius: CTRL_BTN / 2,
+    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
   },
   controlLabel: { fontSize: FONT.xs, fontWeight: '500', textAlign: 'center' },
   endCallRow: { alignItems: 'center', gap: SPACING.sm },
   endCallBtn: {
-    width: END_BTN,
-    height: END_BTN,
-    borderRadius: END_BTN / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
+    width: END_BTN, height: END_BTN, borderRadius: END_BTN / 2,
+    alignItems: 'center', justifyContent: 'center',
+    elevation: 6, shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4, shadowRadius: 12,
   },
   endCallLabel: { fontSize: FONT.xs, fontWeight: '500' },
 });
