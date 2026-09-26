@@ -99,4 +99,5 @@ export const ICONS = {
   profile:      'person-outline' as IconName,
   document:     'document-text-outline' as IconName,
   shield:       'shield-checkmark-outline' as IconName,
+  backspace: 'backspace-outline' as IconName,
 } as const;

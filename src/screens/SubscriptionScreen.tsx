@@ -6,9 +6,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
+import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
-import { SHADOW } from '../constants/design';
 
+// ─── Plan definitions ─────────────────────────────────────────────────────────
 const PLANS = [
   {
     id: 'premium',
@@ -57,12 +58,14 @@ const PLANS = [
   },
 ];
 
+// ─── Screen ───────────────────────────────────────────────────────────────────
 export default function SubscriptionScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const [activePlan, setActivePlan] = useState('free');
 
   const currentPlan = PLANS.find(p => p.id === activePlan);
+  const isPaidPlan = activePlan !== 'free';
 
   return (
     <SafeAreaView
@@ -78,52 +81,58 @@ export default function SubscriptionScreen() {
       <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
-          style={S.backBtn}
+          style={S.headerSide}
           hitSlop={HIT_SLOP}
           accessibilityLabel="Go back"
           accessibilityRole="button"
         >
-          <Text style={[S.backIcon, { color: T.textPrimary }]}>←</Text>
+          <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>Subscription</Text>
-        <View style={S.backBtn} />
+        <View style={S.headerSide} />
       </View>
 
+      {/* Hero */}
+      <View style={[S.hero, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
+        <View style={[S.heroIconBox, { backgroundColor: T.answerGreen + '18' }]}>
+          <Icon name={ICONS.subscription} size={28} color={T.answerGreen} />
+        </View>
+        <Text style={[S.heroTitle, { color: T.textPrimary }]}>Choose your plan</Text>
+        <Text style={[S.heroSub, { color: T.textSecondary }]}>
+          Unlock unlimited AI conversations
+        </Text>
+      </View>
+
+      {/* Plan cards */}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={S.scrollContent}
       >
-        {/* Current plan banner */}
-        <View style={[S.banner, { backgroundColor: T.answerGreen + '14', borderColor: T.answerGreen + '40' }]}>
-          <Text style={S.bannerCheck}>✅</Text>
-          <Text style={[S.bannerText, { color: T.answerGreen }]}>
-            Current plan: <Text style={{ fontWeight: '700' }}>{currentPlan?.name}</Text>
-          </Text>
-        </View>
-
-        {/* Plan cards */}
         {PLANS.map(plan => {
           const isActive = activePlan === plan.id;
-          const isPremium = plan.id === 'premium';
-
           return (
-            <View
+            <TouchableOpacity
               key={plan.id}
               style={[
-                S.card,
-                { backgroundColor: T.navBg },
-                { borderColor: isActive ? T.answerGreen : isPremium ? plan.accentColor + '50' : T.divider },
-                { borderWidth: isActive ? 2 : 1.5 },
-                isPremium && (SHADOW.md as any),
+                S.planCard,
+                {
+                  backgroundColor: T.navBg,
+                  borderColor: isActive ? plan.accentColor : T.divider,
+                  borderWidth: isActive ? 2 : 1,
+                },
               ]}
-              accessibilityRole="button"
-              accessibilityLabel={`${plan.name} plan, ${plan.price}${plan.period}`}
+              onPress={() => setActivePlan(plan.id)}
+              activeOpacity={0.85}
+              accessibilityRole="radio"
               accessibilityState={{ selected: isActive }}
+              accessibilityLabel={`${plan.name} plan, ${plan.price}${plan.period}`}
             >
-              {/* Card header */}
-              <View style={S.cardHeader}>
-                <View style={S.cardTitleRow}>
-                  <Text style={[S.planName, { color: T.textPrimary }]}>{plan.name}</Text>
+              {/* Plan header */}
+              <View style={S.planHeader}>
+                <View style={S.planNameRow}>
+                  <Text style={[S.planName, { color: isActive ? plan.accentColor : T.textPrimary }]}>
+                    {plan.name}
+                  </Text>
                   {plan.badge && (
                     <View style={[S.badge, { backgroundColor: plan.accentColor }]}>
                       <Text style={S.badgeText}>{plan.badge}</Text>
@@ -131,72 +140,82 @@ export default function SubscriptionScreen() {
                   )}
                 </View>
                 <View style={S.priceRow}>
-                  <Text style={[S.price, { color: plan.accentColor }]}>{plan.price}</Text>
+                  <Text style={[S.price, { color: isActive ? plan.accentColor : T.textPrimary }]}>
+                    {plan.price}
+                  </Text>
                   <Text style={[S.period, { color: T.textMuted }]}>{plan.period}</Text>
                 </View>
               </View>
 
-              {/* Active indicator */}
-              {isActive && (
-                <Text style={[S.activeCheck, { color: T.answerGreen }]}>✅</Text>
-              )}
-
-              {/* Features */}
-              <View style={S.features}>
-                {plan.features.map(f => (
-                  <View key={f} style={S.featureRow}>
-                    <Text style={[S.featureCheck, { color: T.answerGreen }]}>✓</Text>
-                    <Text style={[S.featureText, { color: T.textSecondary }]} numberOfLines={1}>
-                      {f}
-                    </Text>
+              {/* Feature list */}
+              <View style={[S.featureList, { borderTopColor: T.divider }]}>
+                {plan.features.map((feat, i) => (
+                  <View key={i} style={S.featureRow}>
+                    <View style={[
+                      S.featureDot,
+                      { backgroundColor: isActive ? plan.accentColor : T.textMuted },
+                    ]} />
+                    <Text style={[S.featureText, { color: T.textSecondary }]}>{feat}</Text>
                   </View>
                 ))}
               </View>
 
-              {/* CTA */}
-              <TouchableOpacity
-                style={[
-                  S.planBtn,
-                  isActive
-                    ? { backgroundColor: T.answerGreen + '14', borderWidth: 1.5, borderColor: T.answerGreen }
-                    : plan.id === 'free'
-                      ? { backgroundColor: T.surface }
-                      : { backgroundColor: plan.accentColor, elevation: 4, shadowColor: plan.accentColor, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6 },
-                ]}
-                onPress={() => setActivePlan(plan.id)}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isActive ? `${plan.name} is your current plan` :
-                  plan.id === 'free' ? 'Downgrade to Free' :
-                  `Upgrade to ${plan.name}`
-                }
-              >
-                <Text style={[
-                  S.planBtnText,
-                  {
-                    color: isActive
-                      ? T.answerGreen
-                      : plan.id === 'free' ? T.textSecondary : '#FFF',
-                  },
-                ]}>
-                  {isActive ? 'Current Plan' :
-                   plan.id === 'free' ? 'Downgrade' :
-                   `Upgrade to ${plan.name}`}
-                </Text>
-              </TouchableOpacity>
-            </View>
+              {/* Selected indicator */}
+              {isActive && (
+                <View style={[S.selectedBadge, { backgroundColor: plan.accentColor }]}>
+                  <Icon name={ICONS.checkmark} size={14} color="#FFF" />
+                  <Text style={S.selectedBadgeText}>Selected</Text>
+                </View>
+              )}
+            </TouchableOpacity>
           );
         })}
 
-        <SafeAreaView edges={['bottom']} style={S.bottomPad} />
+        {/* Disclaimer */}
+        <Text style={[S.disclaimer, { color: T.textMuted }]}>
+          Subscriptions renew automatically. Cancel anytime in Settings.
+        </Text>
       </ScrollView>
+
+      {/* Bottom action */}
+      <SafeAreaView
+        edges={['bottom']}
+        style={[S.bottomBar, { backgroundColor: T.navBg, borderTopColor: T.divider }]}
+      >
+        <TouchableOpacity
+          style={[
+            S.subscribeBtn,
+            { backgroundColor: isPaidPlan ? (currentPlan?.accentColor ?? T.answerGreen) : T.surface },
+          ]}
+          onPress={() => {
+            // Payment integration point
+          }}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={isPaidPlan ? `Subscribe to ${currentPlan?.name}` : 'Current plan: Free'}
+        >
+          <Text style={[
+            S.subscribeBtnText,
+            { color: isPaidPlan ? '#FFF' : T.textMuted },
+          ]}>
+            {activePlan === 'free'
+              ? 'Continue with Free'
+              : `Subscribe to ${currentPlan?.name} — ${currentPlan?.price}/mo`}
+          </Text>
+        </TouchableOpacity>
+
+        <Text style={[S.currentLabel, { color: T.textMuted }]}>
+          Currently on Free plan
+        </Text>
+      </SafeAreaView>
     </SafeAreaView>
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
 const S = StyleSheet.create({
   container: { flex: 1 },
+
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -204,71 +223,115 @@ const S = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderBottomWidth: 1,
   },
-  backBtn: { width: TOUCH.sm, alignItems: 'flex-start' },
-  backIcon: { fontSize: FONT.xxl },
+  headerSide: { width: TOUCH.sm, alignItems: 'flex-start', justifyContent: 'center' },
   headerTitle: {
-    flex: 1,
-    fontSize: FONT.lg,
-    fontWeight: '600',
-    textAlign: 'center',
-    letterSpacing: -0.2,
+    flex: 1, fontSize: FONT.lg, fontWeight: '600',
+    textAlign: 'center', letterSpacing: -0.2,
   },
+
+  hero: {
+    alignItems: 'center',
+    paddingVertical: SPACING.xl,
+    paddingHorizontal: SPACING.xl,
+    borderBottomWidth: 1,
+    gap: SPACING.sm,
+  },
+  heroIconBox: {
+    width: rw(56), height: rw(56), borderRadius: rw(28),
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: SPACING.xs,
+  },
+  heroTitle: { fontSize: FONT.xxl, fontWeight: '600', letterSpacing: -0.2 },
+  heroSub: { fontSize: FONT.sm },
+
   scrollContent: {
     padding: SPACING.xl,
-    gap: SPACING.lg,
-    flexGrow: 1,
+    gap: SPACING.md,
+    paddingBottom: SPACING.xxl,
   },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: SPACING.md,
-  },
-  bannerCheck: { fontSize: FONT.lg },
-  bannerText: { fontSize: FONT.sm, fontWeight: '500', flex: 1 },
-  card: {
-    borderRadius: RADIUS.lg,
-    padding: SPACING.xl,
+
+  planCard: {
+    borderRadius: RADIUS.xl,
     overflow: 'hidden',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
   },
-  cardHeader: { marginBottom: SPACING.lg },
-  cardTitleRow: {
+
+  planHeader: {
+    padding: SPACING.xl,
+    gap: SPACING.sm,
+  },
+  planNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
-    marginBottom: SPACING.xs,
     flexWrap: 'wrap',
   },
-  planName: { fontSize: FONT.xl, fontWeight: '700' },
+  planName: { fontSize: FONT.xl, fontWeight: '700', letterSpacing: -0.2 },
+
   badge: {
     paddingHorizontal: SPACING.sm,
     paddingVertical: rs(3),
     borderRadius: RADIUS.sm,
   },
   badgeText: { color: '#FFF', fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.4 },
-  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACING.xs },
-  price: { fontSize: FONT.xxl, fontWeight: '700' },
+
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: rs(2) },
+  price: { fontSize: FONT.xxxl, fontWeight: '700', letterSpacing: -0.5 },
   period: { fontSize: FONT.sm },
-  activeCheck: {
-    position: 'absolute',
-    top: SPACING.xl,
-    right: SPACING.xl,
-    fontSize: FONT.xl,
+
+  featureList: {
+    borderTopWidth: 1,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    gap: SPACING.sm,
   },
-  features: { gap: SPACING.sm, marginBottom: SPACING.lg },
-  featureRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
-  featureCheck: { fontSize: FONT.sm, fontWeight: '700', width: rw(16), flexShrink: 0 },
+  featureRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  featureDot: { width: rs(6), height: rs(6), borderRadius: rs(3), flexShrink: 0 },
   featureText: { fontSize: FONT.sm, flex: 1 },
-  planBtn: {
-    minHeight: TOUCH.md,
+
+  selectedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    margin: SPACING.lg,
+    marginTop: 0,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: rs(5),
+    borderRadius: RADIUS.pill,
+    alignSelf: 'flex-start',
+  },
+  selectedBadgeText: { color: '#FFF', fontSize: FONT.xs, fontWeight: '700' },
+
+  disclaimer: {
+    fontSize: FONT.xs,
+    textAlign: 'center',
+    lineHeight: rs(18),
+    marginTop: SPACING.sm,
+  },
+
+  bottomBar: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.lg,
+    borderTopWidth: 1,
+    gap: SPACING.sm,
+  },
+  subscribeBtn: {
+    minHeight: TOUCH.lg,
     borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
   },
-  planBtnText: { fontSize: FONT.sm, fontWeight: '600' },
-  bottomPad: { height: SPACING.xl },
+  subscribeBtnText: { fontSize: FONT.md, fontWeight: '700' },
+  currentLabel: { fontSize: FONT.xs, textAlign: 'center' },
 });
