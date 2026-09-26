@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList,
   StyleSheet, StatusBar, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import { Audio } from 'expo-av';
 import { useTheme } from '../constants/theme';
 import { useStrings } from '../localization/LocalizationContext';
 import { Icon, ICONS } from '../components/ui';
@@ -21,20 +20,28 @@ type ContactRingtoneRoute = RouteProp<RootStackParamList, 'ContactRingtone'>;
 
 const USE_GLOBAL = '__global__';
 
+// Build the list: "Use global" row + real ringtones
+interface ListItem extends Partial<RingtoneOption> {
+  id: string;
+  name: string;
+  uri: string;
+  isGlobal?: boolean;
+}
+
 export default function ContactRingtoneScreen() {
   const navigation = useNavigation<any>();
-  const route = useRoute<ContactRingtoneRoute>();
+  const route      = useRoute<ContactRingtoneRoute>();
   const { contactId, contactName } = route.params;
   const T = useTheme();
   const t = useStrings();
 
-  // '__global__' means "use global setting"
-  const [selectedId, setSelectedId] = useState<string>(USE_GLOBAL);
-  const [savedId, setSavedId] = useState<string>(USE_GLOBAL);
-  const [globalRingtoneName, setGlobalRingtoneName] = useState('Default');
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [errorId, setErrorId] = useState<string | null>(null);
+  const [selectedId,        setSelectedId]        = useState<string>(USE_GLOBAL);
+  const [savedId,           setSavedId]           = useState<string>(USE_GLOBAL);
+  const [globalName,        setGlobalName]        = useState('Default');
+  const [playingId,         setPlayingId]         = useState<string | null>(null);
+  const [loadingId,         setLoadingId]         = useState<string | null>(null);
+  const [errorIds,          setErrorIds]          = useState<Set<string>>(new Set());
+  const soundRef = useRef<import('expo-av').Audio.Sound | null>(null);
 
   useEffect(() => {
     loadCurrentSetting();
@@ -42,12 +49,11 @@ export default function ContactRingtoneScreen() {
   }, []);
 
   const loadCurrentSetting = async () => {
-    // Load contact-specific ringtone
-    const contactRingtone = await getContactRingtone(contactId);
-    // Load global ringtone name for display
-    const globalRingtone = await getSavedRingtone();
-    setGlobalRingtoneName(globalRingtone.name);
-
+    const [contactRingtone, globalRingtone] = await Promise.all([
+      getContactRingtone(contactId),
+      getSavedRingtone(),
+    ]);
+    setGlobalName(globalRingtone.name);
     if (contactRingtone) {
       setSelectedId(contactRingtone.id);
       setSavedId(contactRingtone.id);
@@ -57,39 +63,61 @@ export default function ContactRingtoneScreen() {
     }
   };
 
-  const handlePreview = useCallback(async (item: RingtoneOption) => {
+  const listData: ListItem[] = [
+    { id: USE_GLOBAL, name: `Default (${globalName})`, uri: '', isGlobal: true },
+    ...RINGTONES,
+  ];
+
+  // ── Preview ─────────────────────────────────────────────────────────────────
+  const handlePreview = useCallback(async (item: ListItem) => {
+    if (item.isGlobal || !item.uri) return;
+
     if (playingId === item.id) {
       await stopCurrentRingtone();
       setPlayingId(null);
+      soundRef.current = null;
       return;
     }
+
     await stopCurrentRingtone();
+    soundRef.current = null;
     setPlayingId(null);
-    setErrorId(null);
+    setErrorIds(prev => { const s = new Set(prev); s.delete(item.id); return s; });
     setLoadingId(item.id);
-    try {
-      const sound = await playRingtone(item.uri, { loop: false, volume: 1.0 });
-      if (!sound) { setErrorId(item.id); setLoadingId(null); return; }
-      setPlayingId(item.id);
-      setLoadingId(null);
-      sound.setOnPlaybackStatusUpdate(status => {
-        if (status.isLoaded && status.didJustFinish) {
-          setPlayingId(null);
-        }
-      });
-    } catch {
-      setErrorId(item.id);
-      setLoadingId(null);
+
+    const sound = await playRingtone(item.uri, { loop: false, volume: 1.0 });
+    setLoadingId(null);
+
+    if (!sound) {
+      setErrorIds(prev => new Set(prev).add(item.id));
+      return;
     }
+
+    soundRef.current = sound;
+    setPlayingId(item.id);
+
+    sound.setOnPlaybackStatusUpdate(status => {
+      if (status.isLoaded) {
+        if (status.didJustFinish) {
+          setPlayingId(null);
+          soundRef.current = null;
+        }
+      } else if (status.error) {
+        setPlayingId(null);
+        soundRef.current = null;
+        setErrorIds(prev => new Set(prev).add(item.id));
+      }
+    });
   }, [playingId]);
 
   const handleSelect = useCallback((id: string) => {
     setSelectedId(id);
-    setErrorId(null);
   }, []);
 
   const handleSave = useCallback(async () => {
     await stopCurrentRingtone();
+    setPlayingId(null);
+    soundRef.current = null;
     if (selectedId === USE_GLOBAL) {
       await clearContactRingtone(contactId);
     } else {
@@ -98,33 +126,24 @@ export default function ContactRingtoneScreen() {
     navigation.goBack();
   }, [selectedId, contactId, navigation]);
 
-  const hasChanges = selectedId !== savedId;
-
-  // Build list: "Use global" option + all ringtones
-  const listData = [
-    { id: USE_GLOBAL, name: `Default (${globalRingtoneName})`, uri: '' },
-    ...RINGTONES,
-  ];
-
-  const renderItem = ({ item, index }: { item: typeof listData[0]; index: number }) => {
+  // ── Render ───────────────────────────────────────────────────────────────────
+  const renderItem = ({ item, index }: { item: ListItem; index: number }) => {
     const isSelected = selectedId === item.id;
-    const isGlobalOption = item.id === USE_GLOBAL;
-    const isPlaying = playingId === item.id;
-    const isLoading = loadingId === item.id;
-    const hasError = errorId === item.id;
-    const isLast = index === listData.length - 1;
-    const isSaved = savedId === item.id;
+    const isSaved    = savedId    === item.id;
+    const isPlaying  = playingId  === item.id;
+    const isLoading  = loadingId  === item.id;
+    const hasError   = errorIds.has(item.id);
+    const isGlobal   = !!item.isGlobal;
+    const isLast     = index === listData.length - 1;
 
     return (
       <TouchableOpacity
         style={[
           S.row,
-          {
-            borderBottomColor: T.divider,
-            backgroundColor: isSelected ? T.answerGreen + '08' : T.navBg,
-          },
           !isLast && S.rowBorder,
-          index === 1 && S.firstRealRow,
+          { borderBottomColor: T.divider },
+          isSelected && { backgroundColor: T.answerGreen + '08' },
+          index === 1 && { marginTop: SPACING.sm },
         ]}
         onPress={() => handleSelect(item.id)}
         activeOpacity={0.7}
@@ -137,7 +156,7 @@ export default function ContactRingtoneScreen() {
           backgroundColor: isSelected ? T.answerGreen + '18' : T.surface,
         }]}>
           <Icon
-            name={isGlobalOption ? ICONS.settings : ICONS.ringtone}
+            name={isGlobal ? ICONS.settings : ICONS.ringtone}
             size={18}
             color={isSelected ? T.answerGreen : T.textSecondary}
           />
@@ -145,39 +164,46 @@ export default function ContactRingtoneScreen() {
 
         {/* Name */}
         <View style={S.rowInfo}>
-          <Text style={[
-            S.ringtoneName,
-            {
-              color: isSelected ? T.answerGreen : T.textPrimary,
-              fontWeight: isSelected ? '600' : '400',
-            },
-          ]} numberOfLines={1}>
+          <Text
+            style={[
+              S.ringtoneName,
+              {
+                color:      isSelected ? T.answerGreen : T.textPrimary,
+                fontWeight: isSelected ? '600' : '400',
+              },
+            ]}
+            numberOfLines={1}
+          >
             {item.name}
           </Text>
           {isSaved && !isSelected && (
-            <Text style={[S.savedLabel, { color: T.textMuted }]}>Current</Text>
+            <Text style={[S.subLabel, { color: T.textMuted }]}>Current</Text>
           )}
           {hasError && (
-            <Text style={[S.errorText, { color: T.endRed }]}>Playback unavailable</Text>
+            <Text style={[S.subLabel, { color: T.endRed }]}>Unavailable</Text>
           )}
         </View>
 
-        {/* Selected indicator */}
+        {/* Selected dot */}
         {isSelected && (
           <View style={[S.selectedDot, { backgroundColor: T.answerGreen }]} />
         )}
 
-        {/* Preview button — only for real ringtones */}
-        {!isGlobalOption && (
+        {/* Preview — only real ringtones */}
+        {!isGlobal && (
           <TouchableOpacity
             style={[
               S.previewBtn,
               {
-                backgroundColor: isPlaying ? T.answerGreen + '18' : hasError ? T.endRed + '12' : T.surface,
-                borderColor: isPlaying ? T.answerGreen + '40' : hasError ? T.endRed + '30' : T.divider,
+                backgroundColor: isPlaying
+                  ? T.answerGreen + '18'
+                  : hasError ? T.endRed + '12' : T.surface,
+                borderColor: isPlaying
+                  ? T.answerGreen + '45'
+                  : hasError ? T.endRed + '35' : T.divider,
               },
             ]}
-            onPress={() => handlePreview(item as RingtoneOption)}
+            onPress={() => handlePreview(item)}
             activeOpacity={0.7}
             hitSlop={HIT_SLOP}
             disabled={isLoading}
@@ -200,6 +226,8 @@ export default function ContactRingtoneScreen() {
     );
   };
 
+  const hasChanges = selectedId !== savedId;
+
   return (
     <SafeAreaView
       style={[S.container, { backgroundColor: T.bg }]}
@@ -214,25 +242,26 @@ export default function ContactRingtoneScreen() {
       <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
         <TouchableOpacity
           onPress={async () => { await stopCurrentRingtone(); navigation.goBack(); }}
-          style={S.backBtn}
+          style={S.headerSide}
           hitSlop={HIT_SLOP}
+          accessibilityLabel={t.back}
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
         <View style={S.headerCenter}>
-          <Text style={[S.headerTitle, { color: T.textPrimary }]}>Ringtone</Text>
+          <Text style={[S.headerTitle, { color: T.textPrimary }]}>{t.ringtoneTitle}</Text>
           <Text style={[S.headerSub, { color: T.textMuted }]} numberOfLines={1}>
             {contactName}
           </Text>
         </View>
-        <View style={S.backBtn} />
+        <View style={S.headerSide} />
       </View>
 
       {/* Info */}
       <View style={[S.infoBanner, { backgroundColor: T.surface, borderBottomColor: T.divider }]}>
         <Icon name={ICONS.info} size={14} color={T.textMuted} />
         <Text style={[S.infoText, { color: T.textMuted }]}>
-          Choose a ringtone for {contactName}. The default uses your global ringtone setting.
+          {t.contactRingtoneHint(contactName)}
         </Text>
       </View>
 
@@ -242,7 +271,8 @@ export default function ContactRingtoneScreen() {
         keyExtractor={item => item.id}
         renderItem={renderItem}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[S.listContent, { backgroundColor: T.navBg }]}
+        style={{ backgroundColor: T.navBg }}
+        contentContainerStyle={S.listContent}
       />
 
       {/* Save */}
@@ -255,15 +285,16 @@ export default function ContactRingtoneScreen() {
             S.saveBtn,
             {
               backgroundColor: hasChanges ? T.answerGreen : T.surface,
-              borderWidth: hasChanges ? 0 : 1,
-              borderColor: T.divider,
+              borderWidth:      hasChanges ? 0 : 1,
+              borderColor:      T.divider,
             },
           ]}
           onPress={handleSave}
           activeOpacity={0.85}
+          accessibilityRole="button"
         >
           <Text style={[S.saveBtnText, { color: hasChanges ? '#FFF' : T.textMuted }]}>
-            {hasChanges ? 'Save Ringtone' : 'No changes'}
+            {hasChanges ? t.saveSelection : t.cancel}
           </Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -277,7 +308,7 @@ const S = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
   },
-  backBtn: { width: TOUCH.sm, alignItems: 'flex-start', justifyContent: 'center' },
+  headerSide: { width: TOUCH.sm, alignItems: 'flex-start', justifyContent: 'center' },
   headerCenter: { flex: 1, alignItems: 'center' },
   headerTitle: { fontSize: FONT.lg, fontWeight: '600', letterSpacing: -0.2 },
   headerSub: { fontSize: FONT.xs, marginTop: rs(2) },
@@ -293,16 +324,14 @@ const S = StyleSheet.create({
     gap: SPACING.md, minHeight: TOUCH.lg,
   },
   rowBorder: { borderBottomWidth: 1 },
-  firstRealRow: { marginTop: SPACING.sm },
   iconBox: {
     width: rw(36), height: rw(36), borderRadius: RADIUS.sm,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   rowInfo: { flex: 1, minWidth: 0, gap: rs(2) },
   ringtoneName: { fontSize: FONT.md },
-  savedLabel: { fontSize: FONT.xs },
-  errorText: { fontSize: FONT.xs },
-  selectedDot: { width: rs(8), height: rs(8), borderRadius: rs(4), flexShrink: 0 },
+  subLabel:     { fontSize: FONT.xs },
+  selectedDot:  { width: rs(8), height: rs(8), borderRadius: rs(4), flexShrink: 0 },
   previewBtn: {
     width: rw(34), height: rw(34), borderRadius: rw(17),
     alignItems: 'center', justifyContent: 'center', flexShrink: 0, borderWidth: 1,
@@ -313,8 +342,7 @@ const S = StyleSheet.create({
   },
   saveBtn: {
     minHeight: TOUCH.lg, borderRadius: RADIUS.pill,
-    alignItems: 'center', justifyContent: 'center',
-    elevation: 4, paddingVertical: SPACING.md,
+    alignItems: 'center', justifyContent: 'center', elevation: 4,
   },
   saveBtnText: { fontSize: FONT.md, fontWeight: '600' },
 });
