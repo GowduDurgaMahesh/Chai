@@ -1,71 +1,71 @@
 import { Audio } from 'expo-av';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const RINGTONE_KEY         = 'selected_ringtone';
-export const DEFAULT_RINGTONE_ID  = 'default';
-const        LOAD_TIMEOUT_MS      = 10_000; // 10 seconds max to load any audio
+export const RINGTONE_KEY        = 'selected_ringtone';
+export const DEFAULT_RINGTONE_ID = 'default';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// How long to wait for audio to load before giving up
+const LOAD_TIMEOUT_MS = 12_000;
+
 export interface RingtoneOption {
-  id:           string;
-  name:         string;
-  uri:          string;
-  // When local assets are added, uncomment the matching line:
-  // localSource?: number; // require('../../assets/audio/ring_X.mp3')
+  id:   string;
+  name: string;
+  uri:  string;
 }
 
-// ─── Ringtone definitions ─────────────────────────────────────────────────────
-// Using GitHub raw CDN (Fastly) — reliable on Android, no bot-blocking.
-// Replace uri with a localSource: require() once you add assets/audio/ files.
+// ─── Ringtone list ────────────────────────────────────────────────────────────
+// All URIs served from jsDelivr (Cloudflare + Fastly CDN).
+// jsDelivr does NOT block non-browser User-Agents — confirmed Android-safe.
+// Source package: https://cdn.jsdelivr.net/npm/ringtones/
 export const RINGTONES: RingtoneOption[] = [
   {
     id:   'default',
     name: 'Default',
-    uri:  'https://raw.githubusercontent.com/rafaelreis-hotmart/Audio-Sample-files/master/sample-3s.mp3',
+    uri:  'https://cdn.jsdelivr.net/npm/ringtones/Android/Default.mp3',
   },
   {
-    id:   'classic_bell',
-    name: 'Classic Bell',
-    uri:  'https://raw.githubusercontent.com/rafaelreis-hotmart/Audio-Sample-files/master/sample-6s.mp3',
+    id:   'samsung_default',
+    name: 'Samsung Default',
+    uri:  'https://cdn.jsdelivr.net/npm/ringtones/Samsung/Default.mp3',
   },
   {
-    id:   'digital_wave',
-    name: 'Digital Wave',
-    uri:  'https://raw.githubusercontent.com/rafaelreis-hotmart/Audio-Sample-files/master/sample-9s.mp3',
+    id:   'samsung_beautiful',
+    name: 'Beautiful',
+    uri:  'https://cdn.jsdelivr.net/npm/ringtones/Samsung/Beautiful%20Dream.mp3',
   },
   {
-    id:   'soft_chime',
-    name: 'Soft Chime',
-    uri:  'https://raw.githubusercontent.com/rafaelreis-hotmart/Audio-Sample-files/master/sample-12s.mp3',
+    id:   'samsung_gentle',
+    name: 'Gentle Wake',
+    uri:  'https://cdn.jsdelivr.net/npm/ringtones/Samsung/Gentle%20Stream.mp3',
   },
   {
-    id:   'morning_breeze',
-    name: 'Morning Breeze',
-    uri:  'https://raw.githubusercontent.com/rafaelreis-hotmart/Audio-Sample-files/master/sample-15s.mp3',
+    id:   'samsung_morning',
+    name: 'Morning Flower',
+    uri:  'https://cdn.jsdelivr.net/npm/ringtones/Samsung/Morning%20Flower.mp3',
   },
   {
-    id:   'simple_tone',
-    name: 'Simple Tone',
-    uri:  'https://raw.githubusercontent.com/rafaelreis-hotmart/Audio-Sample-files/master/sample.mp3',
+    id:   'android_flutey',
+    name: 'Flutey Phone',
+    uri:  'https://cdn.jsdelivr.net/npm/ringtones/Android/Flutey%20Phone.mp3',
   },
 ];
 
-// ─── Singleton ────────────────────────────────────────────────────────────────
-let currentSound:       Audio.Sound | null = null;
-let audioInitialized:   boolean            = false;
+// ─── Singleton audio state ────────────────────────────────────────────────────
+let currentSound:     Audio.Sound | null = null;
+let audioInitialized: boolean            = false;
 
-async function initAudio(): Promise<boolean> {
+async function ensureAudioMode(): Promise<boolean> {
   if (audioInitialized) return true;
   try {
     await Audio.setAudioModeAsync({
-      playsInSilentModeIOS:     true,
-      staysActiveInBackground:  false,
-      shouldDuckAndroid:        true,
+      playsInSilentModeIOS:    true,
+      staysActiveInBackground: false,
+      shouldDuckAndroid:       true,
     });
     audioInitialized = true;
     return true;
   } catch (err) {
-    console.warn('[Ringtone] Audio mode init failed:', err);
+    console.warn('[Ringtone] setAudioModeAsync failed:', err);
     return false;
   }
 }
@@ -87,73 +87,76 @@ export async function stopCurrentRingtone(): Promise<void> {
 }
 
 // ─── Play ─────────────────────────────────────────────────────────────────────
-// Returns the Sound object on success, null on failure or timeout.
-// ALWAYS resolves — never hangs indefinitely.
+// Always resolves — never hangs indefinitely.
+// Returns the Sound object on success, null on timeout/error.
 export async function playRingtone(
   uri: string,
   options?: { loop?: boolean; volume?: number },
 ): Promise<Audio.Sound | null> {
+  // Stop any currently playing sound
   await stopCurrentRingtone();
 
-  const ready = await initAudio();
+  // Ensure audio mode is set
+  const ready = await ensureAudioMode();
   if (!ready) return null;
 
   return new Promise<Audio.Sound | null>((resolve) => {
     let settled = false;
-    let sound: Audio.Sound | null = null;
+    let loadedSound: Audio.Sound | null = null;
 
-    // ── Timeout guard ──────────────────────────────────────────────────────
+    // ── Hard timeout ──────────────────────────────────────────────────────────
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      console.warn('[Ringtone] Load timeout — treating as error');
-      // Unload whatever partially loaded
-      if (sound) {
-        sound.unloadAsync().catch(() => {});
+      console.warn('[Ringtone] Load timeout after', LOAD_TIMEOUT_MS, 'ms for:', uri);
+      if (loadedSound) {
+        loadedSound.unloadAsync().catch(() => {});
       }
       currentSound = null;
       resolve(null);
     }, LOAD_TIMEOUT_MS);
 
-    // ── Load ───────────────────────────────────────────────────────────────
+    // ── Load and play ─────────────────────────────────────────────────────────
     Audio.Sound.createAsync(
       { uri },
       {
-        shouldPlay:                    true,
-        isLooping:                     options?.loop   ?? false,
-        volume:                        options?.volume ?? 1.0,
-        progressUpdateIntervalMillis:  500,
+        shouldPlay:                   true,
+        isLooping:                    options?.loop   ?? false,
+        volume:                       options?.volume ?? 1.0,
+        progressUpdateIntervalMillis: 500,
       },
+      // Status callback — fires asynchronously after createAsync resolves
       (status) => {
-        // Status callback fires asynchronously — catch errors here
         if (!status.isLoaded && status.error) {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
-          console.warn('[Ringtone] Playback error in status callback:', status.error);
+          console.warn('[Ringtone] Status callback error:', status.error, 'uri:', uri);
           currentSound = null;
           resolve(null);
         }
       },
-    ).then(({ sound: s }) => {
-      if (settled) {
-        // Timeout already fired — unload the late-arriving sound
-        s.unloadAsync().catch(() => {});
-        return;
-      }
-      settled = true;
-      clearTimeout(timer);
-      sound = s;
-      currentSound = s;
-      resolve(s);
-    }).catch((err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      console.warn('[Ringtone] createAsync failed:', err);
-      currentSound = null;
-      resolve(null);
-    });
+    )
+      .then(({ sound }) => {
+        if (settled) {
+          // Timeout fired before we got the sound — unload immediately
+          sound.unloadAsync().catch(() => {});
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        loadedSound  = sound;
+        currentSound = sound;
+        resolve(sound);
+      })
+      .catch((err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        console.warn('[Ringtone] createAsync rejected:', err, 'uri:', uri);
+        currentSound = null;
+        resolve(null);
+      });
   });
 }
 
@@ -174,7 +177,7 @@ export async function saveRingtone(id: string): Promise<void> {
 }
 
 // ─── Per-contact ringtone ─────────────────────────────────────────────────────
-const contactKey = (contactId: string) => `contact_ringtone_${contactId}`;
+const contactKey = (id: string) => `contact_ringtone_${id}`;
 
 export async function getContactRingtone(contactId: string): Promise<RingtoneOption | null> {
   try {
@@ -197,7 +200,7 @@ export async function clearContactRingtone(contactId: string): Promise<void> {
   } catch { /* non-fatal */ }
 }
 
-// ─── Priority: contact → global → default ─────────────────────────────────────
+// ─── Priority: contact → global → default ────────────────────────────────────
 export async function getEffectiveRingtone(contactId?: string): Promise<RingtoneOption> {
   if (contactId) {
     const cr = await getContactRingtone(contactId);
