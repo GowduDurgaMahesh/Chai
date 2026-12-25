@@ -607,7 +607,7 @@ app.post('/respond', aiLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Invalid messages payload' });
   }
   if (typeof systemPrompt !== 'string' || systemPrompt.length > 4000) {
-    return res.status(400).json({ error: 'Invalid systemPrompt length' });
+    return res.status(400).json({ error: 'Invalid systemPrompt' });
   }
 
   try {
