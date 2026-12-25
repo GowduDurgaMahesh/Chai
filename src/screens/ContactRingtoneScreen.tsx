@@ -31,7 +31,7 @@ interface ListItem extends Partial<RingtoneOption> {
 export default function ContactRingtoneScreen() {
   const navigation = useNavigation<any>();
   const route      = useRoute<ContactRingtoneRoute>();
-  const { contactId, contactName } = route.params;
+  const { connectionId, contactName } = route.params;
   const T = useTheme();
   const t = useStrings();
 
@@ -50,7 +50,7 @@ export default function ContactRingtoneScreen() {
 
   const loadCurrentSetting = async () => {
     const [contactRingtone, globalRingtone] = await Promise.all([
-      getContactRingtone(contactId),
+      getContactRingtone(connectionId),
       getSavedRingtone(),
     ]);
     setGlobalName(globalRingtone.name);
@@ -119,12 +119,12 @@ export default function ContactRingtoneScreen() {
     setPlayingId(null);
     soundRef.current = null;
     if (selectedId === USE_GLOBAL) {
-      await clearContactRingtone(contactId);
+      await clearContactRingtone(connectionId);
     } else {
-      await saveContactRingtone(contactId, selectedId);
+      await saveContactRingtone(connectionId, selectedId);
     }
     navigation.goBack();
-  }, [selectedId, contactId, navigation]);
+  }, [selectedId, connectionId, navigation]);
 
   // ── Render ───────────────────────────────────────────────────────────────────
   const renderItem = ({ item, index }: { item: ListItem; index: number }) => {

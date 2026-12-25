@@ -4,11 +4,9 @@ import {
   PERSONAS, MOODS, buildSystemPrompt,
 } from '../constants/callConfig';
 import { Message, respondWithVoice, transcribeAudio } from '../services/api';
-import { textToSpeech } from '../services/elevenlabs';
 import { useAudioPlayer } from './useAudioPlayer';
 import { useVoiceRecorder } from './useVoiceRecorder';
-import { saveCallHistory } from '../services/supabase';
-import { saveCallPattern, getLearnedContext } from '../services/callLearning';
+import { endConnectionCall, getConnectionCallContext, CALL_LIMITS } from '../services/connections';
 
 export type CallPhase =
   | 'idle'
@@ -34,12 +32,6 @@ export interface CallState {
   plan: PlanType;
 }
 
-const PLAN_LIMITS: Record<PlanType, number> = {
-  free: 3 * 60,
-  pro: 15 * 60,
-  premium: 30 * 60,
-};
-
 const PREMIUM_PROMPT_ADDON = `
 You are extremely human-like. Add these naturally:
 - Occasional "hmm", "uh", "you know" filler words
@@ -57,19 +49,21 @@ Sound natural and human-like. Use occasional filler words.
 Express emotions clearly. Ask caring follow-up questions.
 `;
 
+// The call session is created on the server by start_connection_call before
+// this hook starts. This hook ends that session through end_call.
 export function useAICall(params: {
   personaKey: PersonaKey;
   situation: Situation;
   moodKey: keyof typeof MOODS;
   callType: CallTypeKey;
-  contactId?: string;
-  voiceId?: string;
+  connectionId?: string;
+  callId: string;
   contactName?: string;
   plan?: PlanType;
 }) {
   const {
     personaKey, situation, moodKey,
-    callType, contactId, voiceId,
+    callType, connectionId, callId,
     contactName, plan = 'free',
   } = params;
 
@@ -91,22 +85,20 @@ export function useAICall(params: {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const messagesRef = useRef<Message[]>([]);
   const durationRef = useRef<number>(0);
+  const endedRef = useRef(false);
 
   // ─── Build system prompt ──────────────────────────────────────────────────
   useEffect(() => {
     async function loadContext() {
-      let learnedContext = '';
-      if (contactId) {
-        learnedContext = await getLearnedContext(contactId);
-      }
+      const { contactName: peerName, context } = await getConnectionCallContext(connectionId);
 
       let prompt = buildSystemPrompt(
         personaKey,
         situation,
         moodKey,
         callType,
-        learnedContext,
-        contactName || ''
+        context,
+        contactName || peerName || ''
       );
 
       if (plan === 'premium') {
@@ -119,7 +111,7 @@ export function useAICall(params: {
       setPromptReady(true);
     }
     loadContext();
-  }, [contactId, plan]);
+  }, [connectionId, plan]);
 
   const onAudioFinished = useCallback(() => {
     setCallState((prev) => {
@@ -141,6 +133,8 @@ export function useAICall(params: {
     }
   }, []);
 
+  const limitSeconds = CALL_LIMITS[plan];
+
   const handleTimeLimit = useCallback(async () => {
     stopTimer();
     await stopAudio();
@@ -155,11 +149,11 @@ export function useAICall(params: {
     timerRef.current = setInterval(async () => {
       durationRef.current += 1;
       setCallState((prev) => ({ ...prev, duration: durationRef.current }));
-      if (durationRef.current >= PLAN_LIMITS[plan]) {
+      if (durationRef.current >= limitSeconds) {
         await handleTimeLimit();
       }
     }, 1000);
-  }, [plan, handleTimeLimit]);
+  }, [limitSeconds, handleTimeLimit]);
 
   // ─── AI turn ──────────────────────────────────────────────────────────────
   const triggerAITurn = useCallback(async (currentMessages: Message[]) => {
@@ -167,47 +161,15 @@ export function useAICall(params: {
     setCallState((prev) => ({ ...prev, phase: 'ai_thinking' }));
 
     try {
-      let reply: string = '';
-      let audio: string = '';
-
-      if (plan === 'premium' && voiceId) {
-        // Premium: cloned voice + max realism
-        const chatResponse = await respondWithVoice({
-          messages: currentMessages,
-          systemPrompt: systemPromptRef.current,
-          voice: persona.voice,
-        });
-        reply = chatResponse.reply;
-        audio = await textToSpeech(reply, voiceId, {
-          stability: 0.35,
-          similarity_boost: 0.85,
-          style: 0.75,
-          use_speaker_boost: true,
-        });
-      } else if (plan === 'pro' && voiceId) {
-        // Pro: cloned voice
-        const chatResponse = await respondWithVoice({
-          messages: currentMessages,
-          systemPrompt: systemPromptRef.current,
-          voice: persona.voice,
-        });
-        reply = chatResponse.reply;
-        audio = await textToSpeech(reply, voiceId, {
-          stability: 0.5,
-          similarity_boost: 0.75,
-          style: 0.5,
-          use_speaker_boost: true,
-        });
-      } else {
-        // Free: default ElevenLabs voice via backend
-        const response = await respondWithVoice({
-          messages: currentMessages,
-          systemPrompt: systemPromptRef.current,
-          voice: persona.voice,
-        });
-        reply = response.reply;
-        audio = response.audio;
-      }
+      // The backend returns text and audio with a built-in voice. A person's
+      // own voice is never fetched into the app.
+      const response = await respondWithVoice({
+        messages: currentMessages,
+        systemPrompt: systemPromptRef.current,
+        voice: persona.voice,
+      });
+      const reply = response.reply;
+      const audio = response.audio;
 
       const newMessages: Message[] = [
         ...currentMessages,
@@ -231,7 +193,7 @@ export function useAICall(params: {
         error: 'Connection lost. Please try again.',
       }));
     }
-  }, [persona.voice, playBase64Audio, voiceId, plan]);
+  }, [persona.voice, playBase64Audio]);
 
   // Auto trigger AI in listen mode
   useEffect(() => {
@@ -284,28 +246,17 @@ export function useAICall(params: {
     stopTimer();
     await stopAudio();
 
-    if (contactId && messagesRef.current.length > 0) {
-      await saveCallPattern(
-        contactId,
-        messagesRef.current,
-        durationRef.current
-      );
-    }
-
-    try {
-      await saveCallHistory({
-        persona: personaKey,
-        mood: moodKey,
-        situation: situation.label,
-        call_type: callType,
-        duration: durationRef.current,
-      });
-    } catch (err) {
-      console.log('Could not save call history:', err);
+    if (!endedRef.current && callId) {
+      endedRef.current = true;
+      try {
+        await endConnectionCall(callId, 'user_hangup');
+      } catch (err) {
+        console.log('[useAICall] Could not end call session:', err);
+      }
     }
 
     setCallState((prev) => ({ ...prev, phase: 'ended' }));
-  }, [stopTimer, stopAudio, contactId, personaKey, moodKey, situation, callType]);
+  }, [stopTimer, stopAudio, callId]);
 
   useEffect(() => {
     return () => {

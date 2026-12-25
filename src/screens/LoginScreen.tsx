@@ -5,7 +5,7 @@ import {
   ScrollView, TextInput as RNTextInput, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { signIn } from '../services/supabase';
@@ -27,6 +27,9 @@ function validate(email: string, password: string) {
 
 export default function LoginScreen() {
   const navigation = useNavigation<LoginNav>();
+  const route = useRoute<RouteProp<RootStackParamList, 'Login'>>();
+  // Set when a recipient opens a Share Contact link and is not signed in yet.
+  const pendingToken = route.params?.pendingToken;
   const T = useTheme();
   const passwordRef = useRef<RNTextInput>(null);
 
@@ -57,7 +60,8 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await signIn(email.trim().toLowerCase(), password);
-      navigation.replace('Home');
+      if (pendingToken) navigation.replace('Connect', { token: pendingToken });
+      else navigation.replace('Home');
     } catch (err: any) {
       const msg = err.message?.includes('Invalid')
         ? 'Incorrect email or password'
@@ -74,7 +78,10 @@ export default function LoginScreen() {
     setGoogleLoading(true);
     try {
       const success = await performGoogleSignIn();
-      if (success) navigation.replace('Home');
+      if (success) {
+        if (pendingToken) navigation.replace('Connect', { token: pendingToken });
+        else navigation.replace('Home');
+      }
     } catch (err: any) {
       setApiError(err.message || 'Google sign-in failed. Please try again.');
     } finally {
@@ -180,7 +187,7 @@ export default function LoginScreen() {
             {/* Sign Up */}
             <TouchableOpacity
               style={S.signUpRow}
-              onPress={() => navigation.navigate('SignUp')}
+              onPress={() => navigation.navigate('SignUp', pendingToken ? { pendingToken } : undefined)}
               hitSlop={HIT_SLOP}
             >
               <Text style={[S.signUpText, { color: T.textSecondary }]}>
