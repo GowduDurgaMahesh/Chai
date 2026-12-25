@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { APP_SCHEME } from '../config/env';
 import { PersonaKey, MoodKey, CallTypeKey, Situation } from '../constants/callConfig';
 import { supabase } from '../services/supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,20 +12,19 @@ import LoginScreen           from '../screens/LoginScreen';
 import SignUpScreen          from '../screens/SignUpScreen';
 import ForgotPasswordScreen  from '../screens/ForgotPasswordScreen';
 import HomeScreen            from '../screens/HomeScreen';
-import DialPadScreen         from '../screens/DialPadScreen';
 import ContactsScreen        from '../screens/ContactsScreen';
 import SetupScreen           from '../screens/SetupScreen';
 import DialingScreen         from '../screens/DialingScreen';
 import InCallScreen          from '../screens/InCallScreen';
 import SettingsScreen        from '../screens/SettingsScreen';
-import ContactSetupScreen    from '../screens/ContactSetupScreen';
+import ShareContactScreen    from '../screens/ShareContactScreen';
+import ShareConnectScreen    from '../screens/ShareConnectScreen';
 import ContactDetailsScreen  from '../screens/ContactDetailsScreen';
-import EditContactScreen     from '../screens/EditContactScreen';
 import EditProfileScreen     from '../screens/EditProfileScreen';
+import MyVoiceScreen         from '../screens/MyVoiceScreen';
 import SubscriptionScreen    from '../screens/SubscriptionScreen';
 import RingtoneScreen        from '../screens/RingtoneScreen';
 import ContactRingtoneScreen from '../screens/ContactRingtoneScreen';
-import IncomingCallScreen    from '../screens/IncomingCallScreen';
 import CallEndedScreen       from '../screens/CallEndedScreen';
 import TermsScreen           from '../screens/TermsScreen';
 import PrivacyScreen         from '../screens/PrivacyScreen';
@@ -32,30 +32,30 @@ import PrivacyScreen         from '../screens/PrivacyScreen';
 // ─── Route param types ────────────────────────────────────────────────────────
 export type RootStackParamList = {
   Onboarding:      undefined;
-  Login:           undefined;
-  SignUp:          undefined;
+  // pendingToken lets a recipient finish the Share Contact flow after sign in.
+  Login:           { pendingToken?: string } | undefined;
+  SignUp:          { pendingToken?: string } | undefined;
   ForgotPassword:  undefined;
   Home:            undefined;
-  DialPad:         undefined;
   Contacts:        undefined;
   Setup:           undefined;
   Settings:        undefined;
-  ContactSetup:    undefined;
-  ContactDetails:  { contactId: string };
-  EditContact:     { contactId: string };
+  ShareContact:    undefined;
+  Connect:         { token?: string } | undefined;
+  ContactDetails:  { connectionId: string };
   EditProfile:     undefined;
+  MyVoice:         undefined;
   Subscription:    undefined;
   Ringtone:        undefined;
   Terms:           undefined;
   Privacy:         undefined;
-  ContactRingtone: { contactId: string; contactName: string };
+  ContactRingtone: { connectionId: string; contactName: string };
   Dialing: {
     personaKey:   PersonaKey;
     situation:    Situation;
     moodKey:      MoodKey;
     callType:     CallTypeKey;
-    contactId?:   string;
-    voiceId?:     string;
+    connectionId: string;
     contactName?: string;
     plan?:        string;
   };
@@ -64,28 +64,17 @@ export type RootStackParamList = {
     situation:    Situation;
     moodKey:      MoodKey;
     callType:     CallTypeKey;
-    contactId?:   string;
-    voiceId?:     string;
+    connectionId: string;
     contactName?: string;
     plan?:        string;
-  };
-  IncomingCall: {
-    personaKey:   PersonaKey;
-    situation:    Situation;
-    moodKey:      MoodKey;
-    callType:     CallTypeKey;
-    contactId?:   string;
-    voiceId?:     string;
-    contactName?: string;
-    plan?:        string;
+    callId:       string;
   };
   CallEnded: {
     personaKey:   PersonaKey;
     situation:    Situation;
     moodKey:      MoodKey;
     callType:     CallTypeKey;
-    contactId?:   string;
-    voiceId?:     string;
+    connectionId: string;
     contactName?: string;
     plan?:        string;
     duration:     number;
@@ -94,6 +83,22 @@ export type RootStackParamList = {
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+// Deep link: chai://connect?token=<64 hex chars>.
+// The web handoff page (<backend>/share/<token>) opens this link.
+// Only the Connect screen is mapped. Other links (auth callbacks) are ignored
+// by the navigator and handled by the auth code.
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: [`${APP_SCHEME}://`],
+  config: {
+    screens: {
+      Connect: {
+        path: 'connect',
+        parse: { token: (value: string) => value },
+      },
+    },
+  },
+};
 
 // ─── Navigator ────────────────────────────────────────────────────────────────
 export default function AppNavigator() {
@@ -138,7 +143,7 @@ export default function AppNavigator() {
   };
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <Stack.Navigator
         initialRouteName={getInitialRoute()}
         screenOptions={{
@@ -156,18 +161,18 @@ export default function AppNavigator() {
         {/* ── Main ── */}
         <Stack.Screen name="Home"           component={HomeScreen}           options={{ animation: 'fade' }} />
         <Stack.Screen name="Contacts"       component={ContactsScreen}       options={{ animation: 'fade' }} />
-        <Stack.Screen name="DialPad"        component={DialPadScreen}        options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="Setup"          component={SetupScreen}          options={{ animation: 'slide_from_bottom' }} />
 
-        {/* ── Contacts ── */}
-        <Stack.Screen name="ContactSetup"   component={ContactSetupScreen} />
+        {/* ── Connections ── */}
+        <Stack.Screen name="ShareContact"   component={ShareContactScreen} />
+        <Stack.Screen name="Connect"        component={ShareConnectScreen} />
         <Stack.Screen name="ContactDetails" component={ContactDetailsScreen} />
-        <Stack.Screen name="EditContact"    component={EditContactScreen} />
         <Stack.Screen name="ContactRingtone" component={ContactRingtoneScreen} />
 
         {/* ── Settings ── */}
         <Stack.Screen name="Settings"       component={SettingsScreen} />
         <Stack.Screen name="EditProfile"    component={EditProfileScreen} />
+        <Stack.Screen name="MyVoice"        component={MyVoiceScreen} />
         <Stack.Screen name="Subscription"   component={SubscriptionScreen} />
         <Stack.Screen name="Ringtone"       component={RingtoneScreen} />
         <Stack.Screen name="Terms"          component={TermsScreen} />
@@ -182,11 +187,6 @@ export default function AppNavigator() {
         <Stack.Screen
           name="InCall"
           component={InCallScreen}
-          options={{ animation: 'fade', gestureEnabled: false }}
-        />
-        <Stack.Screen
-          name="IncomingCall"
-          component={IncomingCallScreen}
           options={{ animation: 'fade', gestureEnabled: false }}
         />
         <Stack.Screen

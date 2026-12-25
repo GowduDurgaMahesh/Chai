@@ -7,7 +7,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
 import { supabase, signOut } from '../services/supabase';
+import { getMyProfile } from '../services/profile';
 import { useStrings, useLang, LANGUAGE_NAMES, LangCode } from '../localization/LocalizationContext';
+import { useProfileStrings } from '../localization/profileStrings';
 import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
@@ -30,6 +32,7 @@ export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const t = useStrings();
+  const p = useProfileStrings();
   const { lang, setLang } = useLang();
 
   const [userName, setUserName] = useState('');
@@ -44,8 +47,15 @@ export default function SettingsScreen() {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        setUserName(user.user_metadata?.full_name || t.fullName);
         setUserEmail(user.email || '');
+      }
+      // The profile name is the source of truth. The login metadata keeps the
+      // signup name and does not change when the user edits the profile.
+      const profile = await getMyProfile();
+      if (profile?.full_name) {
+        setUserName(profile.full_name);
+      } else if (user) {
+        setUserName(user.user_metadata?.full_name || t.fullName);
       }
     } catch { /* non-fatal */ }
   };
@@ -280,6 +290,11 @@ export default function SettingsScreen() {
             icon={ICONS.profile}
             label={t.editProfile}
             onPress={() => navigation.navigate('EditProfile')}
+          />
+          <SettingRow
+            icon={ICONS.voice}
+            label={p.myVoice}
+            onPress={() => navigation.navigate('MyVoice')}
           />
           <SettingRow
             icon={ICONS.subscription}
