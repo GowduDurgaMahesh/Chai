@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  StatusBar, Animated,
+  StatusBar, Animated, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -11,7 +11,8 @@ import { PERSONAS } from '../constants/callConfig';
 import { SPACING, FONT, RADIUS, TOUCH, SCREEN_W, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
 import { useRingtone } from '../hooks/useRingtone';
-import { saveCallHistory } from '../services/supabase';
+import { startConnectionCall, endConnectionCall } from '../services/connections';
+import { useConnectionStrings, callErrorMessage } from '../localization/connectionStrings';
 
 type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
 
@@ -22,9 +23,10 @@ const CTRL_BTN = Math.min(rw(60), SCREEN_W * 0.15);
 export default function DialingScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<DialingRouteProp>();
+  const c = useConnectionStrings();
   const {
     personaKey, situation, moodKey, callType,
-    contactId, voiceId, contactName, plan,
+    connectionId, contactName, plan,
   } = route.params;
 
   const persona = PERSONAS[personaKey];
@@ -32,8 +34,11 @@ export default function DialingScreen() {
   const avatarColor = getAvatarColor(contactName || persona.name);
   const displayName = contactName || persona.name;
 
-  const ringtone = useRingtone({ autoPlay: true, loop: true, volume: 1.0, contactId });
-  const callSaved = useRef(false);
+  const ringtone = useRingtone({ autoPlay: true, loop: true, volume: 1.0, contactId: connectionId });
+  const callIdRef = useRef<string | null>(null);
+  const cancelledRef = useRef(false);
+  const startedRef = useRef(false);
+  const [starting, setStarting] = useState(true);
 
   const ring1 = useRef(new Animated.Value(0)).current;
   const ring2 = useRef(new Animated.Value(0)).current;
@@ -62,37 +67,63 @@ export default function DialingScreen() {
 
     r1.start(); r2.start(); r3.start(); dotPulse.start();
 
-    // Auto-connect after dialing animation
-    const timer = setTimeout(() => {
-      navigation.replace('InCall', {
-        personaKey, situation, moodKey, callType,
-        contactId, voiceId, contactName, plan,
-      });
-    }, 3200);
-
     return () => {
-      clearTimeout(timer);
       r1.stop(); r2.stop(); r3.stop(); dotPulse.stop();
     };
   }, []);
 
+  // Start the call on the server first. The database checks the connection,
+  // the plan limit and the voice permission before it creates the call.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let active = true;
+
+    async function start() {
+      if (startedRef.current) return;
+      startedRef.current = true;
+      try {
+        const callId = await startConnectionCall(connectionId);
+        callIdRef.current = callId;
+        if (!active) return;
+        if (cancelledRef.current) {
+          await endConnectionCall(callId, 'cancelled').catch(() => {});
+          return;
+        }
+        setStarting(false);
+        timer = setTimeout(() => {
+          if (!active || cancelledRef.current) return;
+          navigation.replace('InCall', {
+            personaKey, situation, moodKey, callType,
+            connectionId, contactName, plan, callId,
+          });
+        }, 3200);
+      } catch (err: any) {
+        if (!active) return;
+        await ringtone.stop();
+        Alert.alert(c.newCallTitle, callErrorMessage(err?.code, c), [
+          { text: 'OK', onPress: () => navigation.goBack() },
+        ]);
+      }
+    }
+
+    start();
+
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
   const handleEndDuringDialing = async () => {
-    if (callSaved.current) return;
-    callSaved.current = true;
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
     await ringtone.stop();
-    try {
-      await saveCallHistory({
-        persona: personaKey,
-        mood: moodKey,
-        situation: situation.label,
-        call_type: callType,
-        duration: 0,
-        status: 'cancelled',
-        contact_id: contactId,
-        contact_name: contactName,
-      });
-    } catch (err) {
-      console.log('[Dialing] Save cancelled error:', err);
+    if (callIdRef.current) {
+      try {
+        await endConnectionCall(callIdRef.current, 'cancelled');
+      } catch (err) {
+        console.log('[Dialing] End cancelled call error:', err);
+      }
     }
     navigation.navigate('Home');
   };
@@ -130,7 +161,9 @@ export default function DialingScreen() {
           S.statusDot,
           { backgroundColor: T.answerGreen, opacity: statusDotAnim },
         ]} />
-        <Text style={[S.statusText, { color: T.callTextMuted }]}>Calling</Text>
+        <Text style={[S.statusText, { color: T.callTextMuted }]}>
+          {starting ? 'Calling' : 'Connecting'}
+        </Text>
       </View>
 
       {/* Identity */}

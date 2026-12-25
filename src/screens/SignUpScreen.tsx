@@ -5,7 +5,7 @@ import {
   ScrollView, TextInput as RNTextInput, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { signUp } from '../services/supabase';
@@ -63,6 +63,9 @@ const ps = StyleSheet.create({
 
 export default function SignUpScreen() {
   const navigation = useNavigation<SignUpNav>();
+  const route = useRoute<RouteProp<RootStackParamList, 'SignUp'>>();
+  // Set when a recipient opens a Share Contact link and is not signed in yet.
+  const pendingToken = route.params?.pendingToken;
   const T = useTheme();
 
   const emailRef    = useRef<RNTextInput>(null);
@@ -103,7 +106,7 @@ export default function SignUpScreen() {
     setLoading(true);
     try {
       await signUp(email.trim().toLowerCase(), password, name.trim());
-      navigation.navigate('Login');
+      navigation.navigate('Login', pendingToken ? { pendingToken } : undefined);
     } catch (err: any) {
       const msg = err.message?.includes('already')
         ? 'An account with this email already exists'
@@ -120,7 +123,10 @@ export default function SignUpScreen() {
     setGoogleLoading(true);
     try {
       const success = await performGoogleSignIn();
-      if (success) navigation.replace('Home');
+      if (success) {
+        if (pendingToken) navigation.replace('Connect', { token: pendingToken });
+        else navigation.replace('Home');
+      }
     } catch (err: any) {
       setApiError(err.message || 'Google sign-in failed.');
     } finally {
@@ -228,7 +234,7 @@ export default function SignUpScreen() {
             {/* Sign In */}
             <TouchableOpacity
               style={S.signInRow}
-              onPress={() => navigation.navigate('Login')}
+              onPress={() => navigation.navigate('Login', pendingToken ? { pendingToken } : undefined)}
               hitSlop={HIT_SLOP}
             >
               <Text style={[S.signInText, { color: T.textSecondary }]}>
