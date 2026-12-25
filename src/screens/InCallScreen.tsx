@@ -9,17 +9,11 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { useAICall } from '../hooks/useAICall';
 import { PERSONAS } from '../constants/callConfig';
 import { useTheme, getAvatarColor } from '../constants/theme';
-import { saveCallHistory } from '../services/supabase';
+import { CALL_LIMITS, PlanId } from '../services/connections';
 import { SPACING, FONT, RADIUS, TOUCH, SCREEN_W, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
 
 type InCallRouteProp = RouteProp<RootStackParamList, 'InCall'>;
-
-const PLAN_LIMITS: Record<string, number> = {
-  free:    5 * 60,
-  pro:     15 * 60,
-  premium: 30 * 60,
-};
 
 // Responsive sizes
 const AVATAR    = Math.min(rw(108), SCREEN_W * 0.28);
@@ -81,7 +75,7 @@ export default function InCallScreen() {
   const route = useRoute<InCallRouteProp>();
   const {
     personaKey, situation, moodKey, callType,
-    contactId, voiceId, contactName, plan = 'free',
+    connectionId, callId, contactName, plan = 'free',
   } = route.params;
 
   const persona = PERSONAS[personaKey];
@@ -89,7 +83,7 @@ export default function InCallScreen() {
   const avatarColor = getAvatarColor(contactName || persona.name);
   const displayName = contactName || persona.name;
 
-  const totalSeconds = PLAN_LIMITS[plan] || PLAN_LIMITS.free;
+  const totalSeconds = CALL_LIMITS[plan as PlanId] || CALL_LIMITS.free;
 
   const [elapsed, setElapsed] = useState(0);
   const [timeLeft, setTimeLeft] = useState(totalSeconds);
@@ -98,7 +92,8 @@ export default function InCallScreen() {
   const [isOnHold, setIsOnHold] = useState(false);
   const [isSpeaker, setIsSpeaker] = useState(true);
   const [isFemaleVoice, setIsFemaleVoice] = useState(false);
-  const [callSaved, setCallSaved] = useState(false);
+  const elapsedRef = useRef(0);
+  const finishedRef = useRef(false);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const speakingOpacity = useRef(new Animated.Value(0)).current;
@@ -108,28 +103,41 @@ export default function InCallScreen() {
     startUserSpeaking, stopUserSpeaking,
   } = useAICall({
     personaKey, situation, moodKey, callType,
-    contactId, voiceId, contactName,
+    connectionId, callId, contactName,
     plan: plan as any,
   });
 
   useEffect(() => { startCall(); }, []);
 
+  const finishCall = useCallback(async () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    await endCall();
+    navigation.replace('CallEnded', {
+      personaKey, situation, moodKey, callType,
+      connectionId, contactName, plan,
+      duration: elapsedRef.current,
+      status: 'completed',
+    });
+  }, [endCall, navigation, personaKey, situation, moodKey, callType, connectionId, contactName, plan]);
+
   useEffect(() => {
     if (callState.phase === 'ended' || timeExpired) return;
     const interval = setInterval(() => {
-      setElapsed(e => e + 1);
+      elapsedRef.current += 1;
+      setElapsed(elapsedRef.current);
       setTimeLeft(prev => {
         if (prev <= 1) {
           clearInterval(interval);
           setTimeExpired(true);
-          endCall();
+          finishCall();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [callState.phase, timeExpired]);
+  }, [callState.phase, timeExpired, finishCall]);
 
   useEffect(() => {
     if (callState.phase === 'ai_speaking') {
@@ -147,60 +155,22 @@ export default function InCallScreen() {
   }, [callState.phase]);
 
   useEffect(() => {
-    if (callState.phase === 'ended' && !callSaved) {
-      persistAndNavigate();
+    if (callState.phase === 'ended') {
+      finishCall();
     }
-  }, [callState.phase]);
-
-  const persistAndNavigate = useCallback(async () => {
-    setCallSaved(true);
-    try {
-      await saveCallHistory({
-        persona: personaKey,
-        mood: moodKey,
-        situation: situation.label,
-        call_type: callType,
-        duration: elapsed,
-        status: 'completed',
-        contact_id: contactId,
-        contact_name: contactName,
-      });
-    } catch (err) {
-      console.log('[InCall] Save error:', err);
-    }
-    navigation.replace('CallEnded', {
-      personaKey, situation, moodKey, callType,
-      contactId, voiceId, contactName, plan,
-      duration: elapsed,
-      status: 'completed',
-    });
-  }, [elapsed, personaKey, moodKey, situation, callType, contactId, contactName, voiceId, plan]);
+  }, [callState.phase, finishCall]);
 
   const handleEndCall = useCallback(async () => {
-    if (callSaved) return;
-    setCallSaved(true);
+    if (finishedRef.current) return;
+    finishedRef.current = true;
     await endCall();
-    try {
-      await saveCallHistory({
-        persona: personaKey,
-        mood: moodKey,
-        situation: situation.label,
-        call_type: callType,
-        duration: elapsed,
-        status: 'completed',
-        contact_id: contactId,
-        contact_name: contactName,
-      });
-    } catch (err) {
-      console.log('[InCall] Save error:', err);
-    }
     navigation.replace('CallEnded', {
       personaKey, situation, moodKey, callType,
-      contactId, voiceId, contactName, plan,
-      duration: elapsed,
+      connectionId, contactName, plan,
+      duration: elapsedRef.current,
       status: 'completed',
     });
-  }, [endCall, elapsed, personaKey, moodKey, situation, callType, contactId, contactName, voiceId, plan, callSaved]);
+  }, [endCall, navigation, personaKey, situation, moodKey, callType, connectionId, contactName, plan]);
 
   const isAISpeaking  = callState.phase === 'ai_speaking';
   const isDialing     = callState.phase === 'dialing';
