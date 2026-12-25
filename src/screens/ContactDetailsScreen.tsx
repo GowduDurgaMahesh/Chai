@@ -1,144 +1,169 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, StatusBar, Alert,
+  View, Text, TouchableOpacity, ScrollView, Image,
+  StyleSheet, StatusBar, Alert, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { getContactRingtone } from '../services/ringtone';
-import { supabase } from '../services/supabase';
+import {
+  getConnection, getConnectionCallHistory, isCallable, getMyPlan,
+  grantVoiceAccess, revokeVoiceAccess, requestVoiceAccess,
+  respondConnection, cancelConnectionRequest,
+  blockConnection, unblockConnection, removeConnection,
+  ConnectionProfile, CallHistoryItem,
+} from '../services/connections';
+import { getAvatarPublicUrl } from '../services/profile';
 import { useTheme, getAvatarColor } from '../constants/theme';
-import { SkeletonContactDetail, EmptyState, Icon, ICONS } from '../components/ui';
+import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
+import { useStrings } from '../localization/LocalizationContext';
+import { useConnectionStrings, connectionActionError } from '../localization/connectionStrings';
 
 type ContactDetailsNav   = NativeStackNavigationProp<RootStackParamList, 'ContactDetails'>;
 type ContactDetailsRoute = RouteProp<RootStackParamList, 'ContactDetails'>;
 
-interface CallRecord {
-  id: string;
-  created_at: string;
-  duration: number;
-  call_type: string;
-  status: string;
-}
-
 export default function ContactDetailsScreen() {
   const navigation = useNavigation<ContactDetailsNav>();
   const route      = useRoute<ContactDetailsRoute>();
-  const { contactId } = route.params;
+  const { connectionId } = route.params;
   const T = useTheme();
+  const t = useStrings();
+  const c = useConnectionStrings();
 
-  const [contact, setContact]               = useState<any>(null);
-  const [callHistory, setCallHistory]       = useState<CallRecord[]>([]);
-  const [isFavorite, setIsFavorite]         = useState(false);
+  const [conn, setConn]                     = useState<ConnectionProfile | null>(null);
+  const [history, setHistory]               = useState<CallHistoryItem[]>([]);
+  const [ringtoneName, setRingtoneName]     = useState('Default');
   const [loading, setLoading]               = useState(true);
-  const [contactRingtoneName, setContactRingtoneName] = useState('Default');
+  const [busy, setBusy]                     = useState<string | null>(null);
 
-  // ── Load on mount ────────────────────────────────────────────────────────────
-  useEffect(() => {
-    loadContact();
-    loadCallHistory();
-  }, [contactId]);
-
-  // ── Refresh on focus (e.g. returning from EditContact or ContactRingtone) ────
-  useEffect(() => {
-    const unsub = navigation.addListener('focus', async () => {
-      loadCallHistory();
-      const rt = await getContactRingtone(contactId);
-      setContactRingtoneName(rt ? rt.name : 'Default');
-    });
-    return unsub;
-  }, [navigation, contactId]);
-
-  const loadContact = async () => {
+  const load = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from('contacts')
-        .select('*')
-        .eq('id', contactId)
-        .single();
-      if (!error && data) {
-        setContact(data);
-        setIsFavorite(data.is_favorite ?? false);
-        const rt = await getContactRingtone(contactId);
-        setContactRingtoneName(rt ? rt.name : 'Default');
-      }
+      const [row, rt, calls] = await Promise.all([
+        getConnection(connectionId),
+        getContactRingtone(connectionId),
+        getConnectionCallHistory(connectionId, 20).catch(() => [] as CallHistoryItem[]),
+      ]);
+      setConn(row);
+      setRingtoneName(rt ? rt.name : 'Default');
+      setHistory(calls);
     } catch (err) {
       console.log('[ContactDetails] Load error:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [connectionId]);
 
-  // ── KEY FIX: filter by contact_id, not just user_id ──────────────────────────
-  const loadCallHistory = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data, error } = await supabase
-        .from('call_history')
-        .select('id, created_at, duration, call_type, status')
-        .eq('user_id', user.id)
-        .eq('contact_id', contactId)          // ← only this contact's calls
-        .order('created_at', { ascending: false })
-        .limit(20);
-      if (!error && data) setCallHistory(data);
-    } catch (err) {
-      console.log('[ContactDetails] History error:', err);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const name = conn?.peer_name || 'Unknown';
+  const avatarUrl = getAvatarPublicUrl(conn?.peer_avatar_path);
+  const avatarColor = useMemo(() => getAvatarColor(name), [name]);
+  const canCall = conn ? isCallable(conn) : false;
+
+  const handleCall = useCallback(async () => {
+    if (!conn) return;
+    if (!conn.peer_voice_available) {
+      Alert.alert(c.connectionDetailsTitle, c.cannotCallNoVoice);
+      return;
     }
-  };
-
-  const handleCall = useCallback(() => {
-    if (!contact) return;
+    if (!conn.peer_granted_me_voice) {
+      Alert.alert(c.connectionDetailsTitle, c.cannotCallNoGrant);
+      return;
+    }
+    const plan = await getMyPlan();
     navigation.navigate('Dialing', {
-      personaKey:  'friend',
+      personaKey: 'friend',
       situation: {
-        id:    'custom',
-        label: contact.situation || 'Just wanted to hear your voice',
+        id: 'custom',
+        label: 'Just wanted to hear your voice',
         emoji: '📞',
       },
-      moodKey:     (contact.mood?.toLowerCase() || 'calm') as any,
-      callType:    'listen',
-      contactId:   contact.id,
-      voiceId:     contact.voice_id || undefined,
-      contactName: contact.name,
+      moodKey: 'calm',
+      callType: 'listen',
+      connectionId,
+      contactName: name,
+      plan,
     });
-  }, [contact, navigation]);
+  }, [conn, connectionId, name, navigation, c]);
 
-  const handleDelete = useCallback(() => {
-    Alert.alert(
-      'Delete Contact',
-      `Are you sure you want to delete ${contact?.name}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete', style: 'destructive',
-          onPress: async () => {
-            try {
-              await supabase.from('contacts').delete().eq('id', contactId);
-              navigation.goBack();
-            } catch {
-              Alert.alert('Error', 'Could not delete contact.');
-            }
-          },
-        },
-      ]
-    );
-  }, [contact?.name, contactId, navigation]);
-
-  const handleToggleFavorite = async () => {
-    const newVal = !isFavorite;
-    setIsFavorite(newVal);
+  const runAction = async (key: string, fn: () => Promise<void>, after?: () => void) => {
+    if (busy) return;
+    setBusy(key);
     try {
-      await supabase
-        .from('contacts')
-        .update({ is_favorite: newVal })
-        .eq('id', contactId);
-    } catch {
-      setIsFavorite(!newVal); // revert on failure
+      await fn();
+      await load();
+      after?.();
+    } catch (err: any) {
+      Alert.alert(c.connectionDetailsTitle, connectionActionError(err?.code, c));
+    } finally {
+      setBusy(null);
     }
+  };
+
+  const handleGrant = () => {
+    runAction('grant', () => grantVoiceAccess(connectionId));
+  };
+
+  const handleRevoke = () => {
+    Alert.alert(c.stopSharingVoice, c.myVoiceShared, [
+      { text: t.cancel, style: 'cancel' },
+      { text: c.stopSharingVoice, style: 'destructive', onPress: () => runAction('revoke', () => revokeVoiceAccess(connectionId)) },
+    ]);
+  };
+
+  const handleRequest = () => {
+    runAction('request', () => requestVoiceAccess(connectionId));
+  };
+
+  const handleApprove = () => {
+    runAction('approve', () => respondConnection(connectionId, true));
+  };
+
+  const handleReject = () => {
+    Alert.alert(c.rejectTitle, c.rejectMsg, [
+      { text: t.cancel, style: 'cancel' },
+      { text: c.reject, style: 'destructive', onPress: () => runAction('reject', () => respondConnection(connectionId, false)) },
+    ]);
+  };
+
+  const handleCancelRequest = () => {
+    Alert.alert(c.cancelRequestTitle, c.cancelRequestMsg, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: c.cancelRequest,
+        style: 'destructive',
+        onPress: () => runAction('cancel', () => cancelConnectionRequest(connectionId), () => navigation.goBack()),
+      },
+    ]);
+  };
+
+  const handleBlock = () => {
+    Alert.alert(c.blockTitle, c.blockMsg, [
+      { text: t.cancel, style: 'cancel' },
+      { text: c.blockPerson, style: 'destructive', onPress: () => runAction('block', () => blockConnection(connectionId)) },
+    ]);
+  };
+
+  const handleUnblock = () => {
+    runAction('unblock', () => unblockConnection(connectionId));
+  };
+
+  const handleRemove = () => {
+    Alert.alert(c.removeConnectionTitle, c.removeConnectionMsg, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: c.removeConnection,
+        style: 'destructive',
+        onPress: () => runAction('remove', () => removeConnection(connectionId), () => navigation.goBack()),
+      },
+    ]);
   };
 
   const formatDate = useCallback((dateStr: string) =>
@@ -149,47 +174,59 @@ export default function ContactDetailsScreen() {
   const formatDuration = useCallback((secs: number) => {
     if (!secs) return '0:00';
     const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${String(s).padStart(2, '0')}`;
+    const secsPart = secs % 60;
+    return `${m}:${String(secsPart).padStart(2, '0')}`;
   }, []);
 
-  const avatarColor = useMemo(() => getAvatarColor(contact?.name || ''), [contact?.name]);
-
-  // ── Loading state ─────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <SafeAreaView
-        style={[S.container, { backgroundColor: T.bg }]}
-        edges={['top', 'left', 'right']}
-      >
-        <View style={[S.header, { borderBottomColor: T.divider, backgroundColor: T.navBg }]}>
+      <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <StatusBar barStyle={T.isDark ? 'light-content' : 'dark-content'} backgroundColor={T.bg} />
+        <ActivityIndicator size="large" color={T.answerGreen} style={S.loader} />
+      </SafeAreaView>
+    );
+  }
+
+  if (!conn) {
+    return (
+      <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
+        <View style={S.header}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={S.backBtn} hitSlop={HIT_SLOP}>
             <Icon name={ICONS.back} size={22} color={T.textPrimary} />
           </TouchableOpacity>
-          <Text style={[S.headerTitle, { color: T.textPrimary }]}>Contact</Text>
+          <Text style={[S.headerTitle, { color: T.textPrimary }]}>{c.connectionDetailsTitle}</Text>
           <View style={S.backBtn} />
         </View>
-        <ScrollView><SkeletonContactDetail /></ScrollView>
+        <View style={S.notFound}>
+          <Icon name={ICONS.warning} size={32} color={T.textMuted} />
+          <Text style={[S.notFoundTitle, { color: T.textPrimary }]}>{c.connectionNotFound}</Text>
+          <Text style={[S.notFoundMsg, { color: T.textMuted }]}>{c.connectionNotFoundMsg}</Text>
+          <TouchableOpacity
+            style={[S.primaryBtn, { backgroundColor: T.answerGreen }]}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.85}
+          >
+            <Text style={S.primaryBtnText}>{t.back}</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
 
-  // ── Not found ─────────────────────────────────────────────────────────────────
-  if (!contact) {
-    return (
-      <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'bottom']}>
-        <EmptyState
-          emoji="👤"
-          title="Contact not found"
-          message="This contact may have been deleted."
-          actionLabel="Go Back"
-          onAction={() => navigation.goBack()}
-        />
-      </SafeAreaView>
-    );
-  }
+  const isBlocked = conn.status === 'blocked';
+  const isActive = conn.status === 'active';
+  const isPending = conn.status === 'pending';
+  const isIncoming = conn.direction === 'incoming';
+  const lastCall = history[0];
+  const statusLabel =
+    isActive ? c.voiceGranted
+      : isBlocked ? c.blockedLabel
+        : conn.status === 'rejected' ? c.rejectedLabel
+          : conn.status === 'cancelled' ? c.cancelledLabel
+            : conn.status === 'revoked' ? c.revokedLabel
+              : isIncoming ? c.incomingRequest : c.waitingApproval;
+  const statusColor = isBlocked ? T.endRed : isActive && canCall ? T.answerGreen : T.textSecondary;
 
-  // ── Main ──────────────────────────────────────────────────────────────────────
   return (
     <SafeAreaView
       style={[S.container, { backgroundColor: T.bg }]}
@@ -210,7 +247,7 @@ export default function ContactDetailsScreen() {
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
-        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Contact</Text>
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>{c.connectionDetailsTitle}</Text>
         <View style={S.backBtn} />
       </View>
 
@@ -221,161 +258,238 @@ export default function ContactDetailsScreen() {
         {/* Profile */}
         <View style={[S.profileSection, { backgroundColor: T.navBg }]}>
           <View style={[S.avatar, { backgroundColor: avatarColor }]}>
-            <Text style={S.avatarText}>
-              {contact.name?.charAt(0)?.toUpperCase() || '?'}
-            </Text>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={S.avatarImg} />
+            ) : (
+              <Text style={S.avatarText}>{name.charAt(0).toUpperCase()}</Text>
+            )}
           </View>
           <Text style={[S.contactName, { color: T.textPrimary }]} numberOfLines={1}>
-            {contact.name || 'Unknown'}
+            {name}
           </Text>
-          {contact.phone ? (
-            <Text style={[S.phoneNumber, { color: T.textSecondary }]}>{contact.phone}</Text>
+          {conn.peer_contact_id ? (
+            <Text style={[S.contactIdText, { color: T.textSecondary }]}>{conn.peer_contact_id}</Text>
           ) : null}
           <View style={S.badgeRow}>
-            {contact.relation ? (
-              <View style={[S.badge, { backgroundColor: T.blue + '18' }]}>
-                <Text style={[S.badgeText, { color: T.blue }]}>{contact.relation}</Text>
-              </View>
-            ) : null}
-            {contact.mood ? (
-              <View style={[S.badge, { backgroundColor: T.answerGreen + '18' }]}>
-                <Text style={[S.badgeText, { color: T.answerGreen }]}>{contact.mood}</Text>
-              </View>
-            ) : null}
-            {contact.voice_id ? (
-              <View style={[S.badge, { backgroundColor: '#9C27B018' }]}>
-                <Text style={[S.badgeText, { color: '#9C27B0' }]}>Voice Cloned</Text>
-              </View>
-            ) : null}
+            <View style={[S.badge, { backgroundColor: statusColor + '18' }]}>
+              <Text style={[S.badgeText, { color: statusColor }]}>{statusLabel}</Text>
+            </View>
           </View>
         </View>
 
-        {/* Action buttons */}
-        <View style={[S.actionsRow, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-          {/* Call */}
-          <TouchableOpacity style={S.actionItem} onPress={handleCall} activeOpacity={0.8}>
-            <View style={[S.actionCircle, { backgroundColor: T.answerGreen }]}>
-              <Icon name={ICONS.call} size={22} color="#FFF" />
-            </View>
-            <Text style={[S.actionLabel, { color: T.textSecondary }]}>Call</Text>
-          </TouchableOpacity>
+        {/* Request actions */}
+        {isPending && (
+          <View style={S.callSection}>
+            {isIncoming ? (
+              <View style={S.requestBtnRow}>
+                <TouchableOpacity
+                  style={[S.requestBtn, { backgroundColor: T.answerGreen }]}
+                  onPress={handleApprove}
+                  disabled={busy !== null}
+                  activeOpacity={0.85}
+                >
+                  {busy === 'approve' ? (
+                    <ActivityIndicator size="small" color="#FFF" />
+                  ) : null}
+                  <Text style={S.requestBtnTextPrimary}>{c.approve}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[S.requestBtn, { backgroundColor: T.surface, borderWidth: 1, borderColor: T.divider }]}
+                  onPress={handleReject}
+                  disabled={busy !== null}
+                  activeOpacity={0.8}
+                >
+                  {busy === 'reject' ? (
+                    <ActivityIndicator size="small" color={T.textSecondary} />
+                  ) : null}
+                  <Text style={[S.requestBtnText, { color: T.textSecondary }]}>{c.reject}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[S.requestBtn, { backgroundColor: T.surface, borderWidth: 1, borderColor: T.divider }]}
+                onPress={handleCancelRequest}
+                disabled={busy !== null}
+                activeOpacity={0.8}
+              >
+                {busy === 'cancel' ? (
+                  <ActivityIndicator size="small" color={T.textSecondary} />
+                ) : null}
+                <Text style={[S.requestBtnText, { color: T.textSecondary }]}>{c.cancelRequest}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
-          {/* Favorite */}
-          <TouchableOpacity style={S.actionItem} onPress={handleToggleFavorite} activeOpacity={0.8}>
-            <View style={[S.actionCircle, {
-              backgroundColor: isFavorite ? '#FF6D00' : T.surface,
-              borderWidth: isFavorite ? 0 : 1,
-              borderColor: T.divider,
-            }]}>
-              <Icon
-                name={isFavorite ? ICONS.favorite : ICONS.starOutline}
-                size={22}
-                color={isFavorite ? '#FFF' : T.textSecondary}
-              />
-            </View>
-            <Text style={[S.actionLabel, { color: T.textSecondary }]}>
-              {isFavorite ? 'Favorited' : 'Favorite'}
+        {/* Call button */}
+        {isActive && (
+          <View style={S.callSection}>
+            <TouchableOpacity
+              style={[
+                S.callBtn,
+                { backgroundColor: canCall ? T.answerGreen : T.textMuted },
+              ]}
+              onPress={handleCall}
+              activeOpacity={0.85}
+              accessibilityLabel={`Call ${name}`}
+              accessibilityRole="button"
+            >
+              <Icon name={ICONS.call} size={20} color="#FFF" />
+              <Text style={S.callBtnText} numberOfLines={1}>
+                {canCall ? `Call ${name}` : conn.peer_granted_me_voice ? c.cannotCallNoVoice : c.cannotCallNoGrant}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Voice access */}
+        <View style={[S.infoSection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+          <Text style={[S.sectionTitle, { color: T.textMuted }]}>{c.voiceAccessSection}</Text>
+
+          {/* Their voice */}
+          <View style={[S.block, { borderBottomColor: T.divider }]}>
+            <Text style={[S.blockLabel, { color: T.textSecondary }]}>{c.theirVoiceLabel}</Text>
+            <Text style={[S.blockText, { color: T.textPrimary }]}>
+              {!conn.peer_voice_available
+                ? c.theirVoiceUnavailable
+                : conn.peer_granted_me_voice
+                  ? c.theirVoiceGranted
+                  : conn.my_voice_request_pending
+                    ? c.theirVoicePending
+                    : c.theirVoiceNotShared}
             </Text>
-          </TouchableOpacity>
+            {isActive && conn.peer_voice_available && !conn.peer_granted_me_voice && !conn.my_voice_request_pending ? (
+              <>
+                <Text style={[S.hint, { color: T.textMuted }]}>{c.requestVoiceHint}</Text>
+                <TouchableOpacity
+                  style={[S.secondaryBtn, { borderColor: T.answerGreen + '66', backgroundColor: T.answerGreen + '10' }]}
+                  onPress={handleRequest}
+                  disabled={busy !== null}
+                  activeOpacity={0.8}
+                >
+                  {busy === 'request' ? (
+                    <ActivityIndicator size="small" color={T.answerGreen} />
+                  ) : (
+                    <Icon name={ICONS.mic} size={16} color={T.answerGreen} />
+                  )}
+                  <Text style={[S.secondaryBtnText, { color: T.answerGreen }]}>{c.requestVoice}</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </View>
 
-          {/* Edit */}
-          <TouchableOpacity
-            style={S.actionItem}
-            onPress={() => navigation.navigate('EditContact', { contactId })}
-            activeOpacity={0.8}
-          >
-            <View style={[S.actionCircle, {
-              backgroundColor: T.surface, borderWidth: 1, borderColor: T.divider,
-            }]}>
-              <Icon name={ICONS.edit} size={20} color={T.textSecondary} />
+          {/* My voice */}
+          {isActive && (
+            <View style={S.block}>
+              <Text style={[S.blockLabel, { color: T.textSecondary }]}>{c.myVoiceLabel}</Text>
+              <Text style={[S.blockText, { color: T.textPrimary }]}>
+                {conn.my_voice_granted_to_peer ? c.myVoiceShared : c.myVoiceNotShared}
+              </Text>
+              {conn.peer_requested_my_voice && !conn.my_voice_granted_to_peer ? (
+                <Text style={[S.hint, { color: T.answerGreen }]}>{c.peerRequestedMyVoice}</Text>
+              ) : null}
+              {conn.my_voice_granted_to_peer ? (
+                <TouchableOpacity
+                  style={[S.secondaryBtn, { borderColor: T.endRed + '55', backgroundColor: T.endRed + '08' }]}
+                  onPress={handleRevoke}
+                  disabled={busy !== null}
+                  activeOpacity={0.8}
+                >
+                  {busy === 'revoke' ? (
+                    <ActivityIndicator size="small" color={T.endRed} />
+                  ) : (
+                    <Icon name={ICONS.micOff} size={16} color={T.endRed} />
+                  )}
+                  <Text style={[S.secondaryBtnText, { color: T.endRed }]}>{c.stopSharingVoice}</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={[S.secondaryBtn, { borderColor: T.answerGreen + '66', backgroundColor: T.answerGreen + '10' }]}
+                  onPress={handleGrant}
+                  disabled={busy !== null}
+                  activeOpacity={0.8}
+                >
+                  {busy === 'grant' ? (
+                    <ActivityIndicator size="small" color={T.answerGreen} />
+                  ) : (
+                    <Icon name={ICONS.mic} size={16} color={T.answerGreen} />
+                  )}
+                  <Text style={[S.secondaryBtnText, { color: T.answerGreen }]}>{c.shareMyVoice}</Text>
+                </TouchableOpacity>
+              )}
             </View>
-            <Text style={[S.actionLabel, { color: T.textSecondary }]}>Edit</Text>
-          </TouchableOpacity>
-
-          {/* Delete */}
-          <TouchableOpacity style={S.actionItem} onPress={handleDelete} activeOpacity={0.8}>
-            <View style={[S.actionCircle, {
-              backgroundColor: T.endRed + '15',
-              borderWidth: 1, borderColor: T.endRed + '30',
-            }]}>
-              <Icon name={ICONS.delete} size={20} color={T.endRed} />
-            </View>
-            <Text style={[S.actionLabel, { color: T.endRed }]}>Delete</Text>
-          </TouchableOpacity>
+          )}
         </View>
 
         {/* Details */}
         <View style={[S.infoSection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-          <Text style={[S.sectionTitle, { color: T.textMuted }]}>DETAILS</Text>
+          <Text style={[S.sectionTitle, { color: T.textMuted }]}>{c.detailsSection}</Text>
 
-          {/* Ringtone */}
           <TouchableOpacity
             style={[S.infoRow, { borderBottomColor: T.divider }]}
-            onPress={() => navigation.navigate('ContactRingtone', {
-              contactId,
-              contactName: contact.name,
-            })}
+            onPress={() => navigation.navigate('ContactRingtone', { connectionId, contactName: name })}
             activeOpacity={0.7}
           >
-            <Text style={[S.infoLabel, { color: T.textSecondary }]}>Ringtone</Text>
+            <Text style={[S.infoLabel, { color: T.textSecondary }]}>{c.ringtoneField}</Text>
             <View style={S.infoValueRow}>
-              <Text style={[S.infoValue, { color: T.textPrimary }]}>{contactRingtoneName}</Text>
+              <Text style={[S.infoValue, { color: T.textPrimary }]}>{ringtoneName}</Text>
               <Icon name={ICONS.forward} size={16} color={T.textMuted} />
             </View>
           </TouchableOpacity>
 
-          {/* Situation */}
-          {contact.situation ? (
-            <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
-              <Text style={[S.infoLabel, { color: T.textSecondary }]}>Situation</Text>
-              <Text style={[S.infoValue, { color: T.textPrimary }]} numberOfLines={2}>
-                {contact.situation}
-              </Text>
+          {conn.peer_about_character ? (
+            <View style={[S.textRow, { borderBottomColor: T.divider }]}>
+              <Text style={[S.infoLabel, { color: T.textSecondary }]}>{c.aboutCharacterField}</Text>
+              <Text style={[S.infoText, { color: T.textPrimary }]}>{conn.peer_about_character}</Text>
             </View>
           ) : null}
 
-          {/* Total calls */}
+          {isActive && conn.peer_about_me ? (
+            <View style={[S.textRow, { borderBottomColor: T.divider }]}>
+              <Text style={[S.infoLabel, { color: T.textSecondary }]}>{c.aboutMeField}</Text>
+              <Text style={[S.infoText, { color: T.textPrimary }]}>{conn.peer_about_me}</Text>
+            </View>
+          ) : null}
+
           <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
-            <Text style={[S.infoLabel, { color: T.textSecondary }]}>Total calls</Text>
-            <Text style={[S.infoValue, { color: T.textPrimary }]}>
-              {callHistory.length > 0 ? callHistory.length : (contact.call_count || 0)}
-            </Text>
+            <Text style={[S.infoLabel, { color: T.textSecondary }]}>{c.totalCalls}</Text>
+            <Text style={[S.infoValue, { color: T.textPrimary }]}>{history.length}</Text>
           </View>
 
-          {/* Last called */}
-          {contact.last_called_at ? (
-            <View style={S.infoRow}>
-              <Text style={[S.infoLabel, { color: T.textSecondary }]}>Last called</Text>
-              <Text style={[S.infoValue, { color: T.textPrimary }]}>
-                {formatDate(contact.last_called_at)}
-              </Text>
+          {lastCall ? (
+            <View style={[S.infoRow, { borderBottomColor: T.divider }]}>
+              <Text style={[S.infoLabel, { color: T.textSecondary }]}>{c.lastCalled}</Text>
+              <Text style={[S.infoValue, { color: T.textPrimary }]}>{formatDate(lastCall.initiated_at)}</Text>
             </View>
           ) : null}
+
+          <View style={S.infoRow}>
+            <Text style={[S.infoLabel, { color: T.textSecondary }]}>{c.connectedOn}</Text>
+            <Text style={[S.infoValue, { color: T.textPrimary }]}>{formatDate(conn.created_at)}</Text>
+          </View>
         </View>
 
-        {/* Call History */}
-        <View style={[S.historySection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
-          <Text style={[S.sectionTitle, { color: T.textMuted }]}>RECENT CALLS</Text>
+        {/* Recent calls */}
+        <View style={[S.infoSection, { backgroundColor: T.navBg, borderTopColor: T.divider }]}>
+          <Text style={[S.sectionTitle, { color: T.textMuted }]}>{t.recentCallsSection}</Text>
 
-          {callHistory.length === 0 ? (
+          {history.length === 0 ? (
             <View style={S.emptyHistory}>
-              <Text style={[S.emptyText, { color: T.textMuted }]}>No calls yet</Text>
+              <Text style={[S.hint, { color: T.textMuted }]}>{t.noCalls}</Text>
             </View>
           ) : (
-            callHistory.map((record, index) => {
-              const isMissed    = record.status === 'missed';
-              const isCancelled = record.status === 'cancelled';
-              const iconColor   = isMissed ? T.endRed : T.answerGreen;
-              const iconBg      = isMissed ? T.endRed + '15' : T.answerGreen + '15';
-              const iconName    = isMissed ? ICONS.callMissed : ICONS.call;
-
+            history.map((record, index) => {
+              const isMissed = record.status === 'missed' || record.status === 'cancelled' || record.status === 'failed';
+              const iconColor = isMissed ? T.endRed : T.answerGreen;
+              const iconBg = isMissed ? T.endRed + '15' : T.answerGreen + '15';
+              const iconName = isMissed ? ICONS.callMissed : ICONS.call;
               return (
                 <View
-                  key={record.id}
+                  key={record.call_id}
                   style={[
                     S.historyRow,
                     { borderBottomColor: T.divider },
-                    index === callHistory.length - 1 && { borderBottomWidth: 0 },
+                    index === history.length - 1 && { borderBottomWidth: 0 },
                   ]}
                 >
                   <View style={[S.historyIcon, { backgroundColor: iconBg }]}>
@@ -383,18 +497,14 @@ export default function ContactDetailsScreen() {
                   </View>
                   <View style={S.historyInfo}>
                     <Text style={[S.historyType, { color: T.textPrimary }]}>
-                      {isMissed
-                        ? 'Missed'
-                        : isCancelled
-                          ? 'Cancelled'
-                          : record.call_type === 'listen' ? 'Listen Mode' : 'Two-Way Call'}
+                      {isMissed ? t.missedCallLabel : record.direction === 'incoming' ? c.incomingCall : c.outgoingCall}
                     </Text>
                     <Text style={[S.historyDate, { color: T.textMuted }]}>
-                      {formatDate(record.created_at)}
+                      {formatDate(record.initiated_at)}
                     </Text>
                   </View>
                   <Text style={[S.historyDuration, { color: T.textSecondary }]}>
-                    {isMissed || isCancelled ? '—' : formatDuration(record.duration)}
+                    {isMissed ? '—' : formatDuration(record.duration_seconds ?? 0)}
                   </Text>
                 </View>
               );
@@ -402,21 +512,56 @@ export default function ContactDetailsScreen() {
           )}
         </View>
 
-        {/* Call button */}
-        <View style={S.callBtnSection}>
-          <TouchableOpacity
-            style={[S.callBtn, { backgroundColor: T.answerGreen }]}
-            onPress={handleCall}
-            activeOpacity={0.85}
-            accessibilityLabel={`Call ${contact.name}`}
-            accessibilityRole="button"
-          >
-            <Icon name={ICONS.call} size={20} color="#FFF" />
-            <Text style={S.callBtnText} numberOfLines={1}>
-              Call {contact.name}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {/* Danger actions */}
+        {(isBlocked || isPending || isActive) && (
+          <View style={S.dangerSection}>
+            {isBlocked ? (
+              <TouchableOpacity
+                style={[S.dangerBtn, { borderColor: T.answerGreen + '66', backgroundColor: T.answerGreen + '08' }]}
+                onPress={handleUnblock}
+                disabled={busy !== null}
+                activeOpacity={0.8}
+              >
+                {busy === 'unblock' ? (
+                  <ActivityIndicator size="small" color={T.answerGreen} />
+                ) : (
+                  <Icon name={ICONS.shield} size={16} color={T.answerGreen} />
+                )}
+                <Text style={[S.dangerBtnText, { color: T.answerGreen }]}>{c.unblockPerson}</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[S.dangerBtn, { borderColor: T.endRed + '55', backgroundColor: T.endRed + '08' }]}
+                onPress={handleBlock}
+                disabled={busy !== null}
+                activeOpacity={0.8}
+              >
+                {busy === 'block' ? (
+                  <ActivityIndicator size="small" color={T.endRed} />
+                ) : (
+                  <Icon name={ICONS.shield} size={16} color={T.endRed} />
+                )}
+                <Text style={[S.dangerBtnText, { color: T.endRed }]}>{c.blockPerson}</Text>
+              </TouchableOpacity>
+            )}
+
+            {isActive && (
+              <TouchableOpacity
+                style={[S.dangerBtn, { borderColor: T.divider, backgroundColor: T.surface }]}
+                onPress={handleRemove}
+                disabled={busy !== null}
+                activeOpacity={0.8}
+              >
+                {busy === 'remove' ? (
+                  <ActivityIndicator size="small" color={T.textSecondary} />
+                ) : (
+                  <Icon name={ICONS.delete} size={16} color={T.textSecondary} />
+                )}
+                <Text style={[S.dangerBtnText, { color: T.textSecondary }]}>{c.removeConnection}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         <SafeAreaView edges={['bottom']} style={S.bottomPad} />
       </ScrollView>
@@ -426,6 +571,7 @@ export default function ContactDetailsScreen() {
 
 const S = StyleSheet.create({
   container: { flex: 1 },
+  loader: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
@@ -436,18 +582,28 @@ const S = StyleSheet.create({
   },
   scrollContent: { flexGrow: 1 },
 
-  // Profile
+  notFound: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACING.xxxl, gap: SPACING.md },
+  notFoundTitle: { fontSize: FONT.xl, fontWeight: '600', textAlign: 'center' },
+  notFoundMsg: { fontSize: FONT.sm, textAlign: 'center', lineHeight: rs(20) },
+  primaryBtn: {
+    marginTop: SPACING.sm, borderRadius: RADIUS.pill,
+    paddingHorizontal: SPACING.xxl, paddingVertical: SPACING.md, minHeight: TOUCH.md,
+  },
+  primaryBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+
   profileSection: {
     alignItems: 'center', paddingTop: SPACING.xxxl,
     paddingBottom: SPACING.xl, paddingHorizontal: SPACING.xl, gap: SPACING.sm,
   },
   avatar: {
     width: rw(96), height: rw(96), borderRadius: rw(48),
-    alignItems: 'center', justifyContent: 'center', elevation: 6, marginBottom: SPACING.xs,
+    alignItems: 'center', justifyContent: 'center', elevation: 6,
+    marginBottom: SPACING.xs, overflow: 'hidden',
   },
+  avatarImg: { width: '100%', height: '100%' },
   avatarText: { color: '#FFF', fontSize: FONT.display, fontWeight: '300' },
   contactName: { fontSize: FONT.xxxl, fontWeight: '300', letterSpacing: -0.3, textAlign: 'center' },
-  phoneNumber: { fontSize: FONT.md },
+  contactIdText: { fontSize: FONT.sm, fontWeight: '600', letterSpacing: 0.5 },
   badgeRow: {
     flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs,
     flexWrap: 'wrap', justifyContent: 'center',
@@ -455,37 +611,56 @@ const S = StyleSheet.create({
   badge: { paddingHorizontal: SPACING.md, paddingVertical: rs(4), borderRadius: RADIUS.md },
   badgeText: { fontSize: FONT.xs, fontWeight: '600' },
 
-  // Actions
-  actionsRow: {
-    flexDirection: 'row', justifyContent: 'space-around',
-    paddingVertical: SPACING.xl, paddingHorizontal: SPACING.lg, borderTopWidth: 1,
+  callSection: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg, backgroundColor: '#00000000' },
+  requestBtnRow: { flexDirection: 'row', gap: SPACING.sm },
+  requestBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: SPACING.xs, minHeight: TOUCH.lg, borderRadius: RADIUS.pill,
+    paddingHorizontal: SPACING.lg,
   },
-  actionItem: { alignItems: 'center', gap: SPACING.sm, flex: 1 },
-  actionCircle: {
-    width: rw(52), height: rw(52), borderRadius: rw(26),
-    alignItems: 'center', justifyContent: 'center', elevation: 2,
+  requestBtnTextPrimary: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+  requestBtnText: { fontSize: FONT.md, fontWeight: '600' },
+  callBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    minHeight: TOUCH.lg, borderRadius: RADIUS.pill, gap: SPACING.sm,
+    elevation: 4, paddingHorizontal: SPACING.xl, backgroundColor: '#16A34A',
   },
-  actionLabel: { fontSize: FONT.xs, fontWeight: '500', textAlign: 'center' },
+  callBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600', flexShrink: 1 },
 
-  // Details
   infoSection: { borderTopWidth: SPACING.sm },
   sectionTitle: {
     fontSize: FONT.xs, fontWeight: '600', letterSpacing: 0.9,
     paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm,
   },
+  block: {
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
+    borderBottomWidth: 1, gap: SPACING.sm,
+  },
+  blockLabel: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 1 },
+  blockText: { fontSize: FONT.md, lineHeight: rs(21) },
+  hint: { fontSize: FONT.xs, lineHeight: rs(16) },
+  secondaryBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: SPACING.sm, borderRadius: RADIUS.pill, borderWidth: 1.5,
+    paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, minHeight: TOUCH.sm,
+  },
+  secondaryBtnText: { fontSize: FONT.sm, fontWeight: '600' },
+
   infoRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
     borderBottomWidth: 1, minHeight: TOUCH.md, gap: SPACING.md,
   },
-  infoLabel:    { fontSize: FONT.md, flexShrink: 0 },
-  infoValue:    { fontSize: FONT.md, maxWidth: '55%', textAlign: 'right' },
+  infoLabel: { fontSize: FONT.md, flexShrink: 0 },
+  infoValue: { fontSize: FONT.md, maxWidth: '55%', textAlign: 'right' },
   infoValueRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
+  textRow: {
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
+    borderBottomWidth: 1, gap: SPACING.xs,
+  },
+  infoText: { fontSize: FONT.sm, lineHeight: rs(20) },
 
-  // History
-  historySection: { borderTopWidth: SPACING.sm },
-  emptyHistory:   { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.xl, alignItems: 'center' },
-  emptyText:      { fontSize: FONT.sm },
+  emptyHistory: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.xl, alignItems: 'center' },
   historyRow: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
@@ -500,13 +675,12 @@ const S = StyleSheet.create({
   historyDate:     { fontSize: FONT.xs, marginTop: rs(2) },
   historyDuration: { fontSize: FONT.sm, fontWeight: '500', flexShrink: 0 },
 
-  // Call button
-  callBtnSection: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl },
-  callBtn: {
+  dangerSection: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl, gap: SPACING.sm },
+  dangerBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    minHeight: TOUCH.lg, borderRadius: RADIUS.pill, gap: SPACING.sm,
-    elevation: 4, paddingHorizontal: SPACING.xl,
+    gap: SPACING.sm, borderRadius: RADIUS.pill, borderWidth: 1.5,
+    paddingVertical: SPACING.md, minHeight: TOUCH.lg,
   },
-  callBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
-  bottomPad:   { height: SPACING.xl },
+  dangerBtnText: { fontSize: FONT.sm, fontWeight: '600' },
+  bottomPad: { height: SPACING.xl },
 });
