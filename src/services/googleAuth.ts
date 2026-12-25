@@ -1,6 +1,5 @@
 import * as WebBrowser from 'expo-web-browser';
-import { signInWithGoogle } from './supabase';
-import { supabase } from './supabase';
+import { signInWithGoogle, supabase, AUTH_REDIRECT_URL } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -11,7 +10,7 @@ export async function performGoogleSignIn(): Promise<boolean> {
 
     const result = await WebBrowser.openAuthSessionAsync(
       authUrl,
-      'chai://auth-callback'
+      AUTH_REDIRECT_URL
     );
 
     if (result.type === 'success' && result.url) {

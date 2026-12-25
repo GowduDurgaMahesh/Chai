@@ -1,10 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  SUPABASE_URL, SUPABASE_ANON_KEY, APP_SCHEME, requireEnv,
+} from '../config/env';
 
-const SUPABASE_URL = 'https://mqpydooukkwhpwunrnib.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1xcHlkb291a2t3aHB3dW5ybmliIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3OTY1NjgsImV4cCI6MjA5NTM3MjU2OH0.JWqaKQSWijbILiWxb5kgOpGtTcGoXxMssMuD86wLXxk';
+const supabaseUrl = requireEnv('EXPO_PUBLIC_SUPABASE_URL', SUPABASE_URL);
+const supabaseAnonKey = requireEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY', SUPABASE_ANON_KEY);
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+export const AUTH_REDIRECT_URL = `${APP_SCHEME}://auth-callback`;
+export const RESET_REDIRECT_URL = `${APP_SCHEME}://reset-password`;
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,
@@ -34,11 +40,10 @@ export async function signIn(email: string, password: string) {
 }
 
 export async function signInWithGoogle() {
-  const redirectUrl = 'chai://auth-callback';
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: redirectUrl,
+      redirectTo: AUTH_REDIRECT_URL,
       skipBrowserRedirect: true,
     },
   });
@@ -58,7 +63,7 @@ export async function getCurrentUser() {
 
 export async function resetPassword(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: 'chai://reset-password',
+    redirectTo: RESET_REDIRECT_URL,
   });
   if (error) throw error;
 }
@@ -68,65 +73,6 @@ export async function updateUserProfile(data: { full_name?: string; age?: string
   if (error) throw error;
 }
 
-// ─── CALL HISTORY ─────────────────────────────────────────────────────────────
-export async function saveCallHistory(call: {
-  persona: string;
-  mood: string;
-  situation: string;
-  call_type: string;
-  duration: number;
-  status?: 'completed' | 'missed' | 'cancelled';
-  contact_id?: string;
-  contact_name?: string;
-}) {
-  const user = await getCurrentUser();
-  if (!user) return;
-  const { error } = await supabase
-    .from('call_history')
-    .insert({
-      user_id: user.id,
-      status: call.status || 'completed',
-      ...call,
-    });
-  if (error) throw error;
-}
-
-export async function getCallHistory() {
-  const user = await getCurrentUser();
-  if (!user) return [];
-  const { data, error } = await supabase
-    .from('call_history')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
-    .limit(50);
-  if (error) throw error;
-  return data || [];
-}
-
-// ─── SETTINGS ─────────────────────────────────────────────────────────────────
-export async function saveSettings(settings: {
-  contact_name: string;
-  situation: string;
-  mood: string;
-  relation: string;
-}) {
-  const user = await getCurrentUser();
-  if (!user) return;
-  const { error } = await supabase
-    .from('settings')
-    .upsert({ user_id: user.id, ...settings }, { onConflict: 'user_id' });
-  if (error) throw error;
-}
-
-export async function getSettings() {
-  const user = await getCurrentUser();
-  if (!user) return null;
-  const { data, error } = await supabase
-    .from('settings')
-    .select('*')
-    .eq('user_id', user.id)
-    .single();
-  if (error) return null;
-  return data;
-}
+// Call history and call writes live in src/services/connections.ts.
+// The old call_history insert helper and the old settings helpers are removed:
+// call_history is a read-only view and settings was renamed to settings_legacy.

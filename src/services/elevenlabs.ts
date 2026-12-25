@@ -1,39 +1,12 @@
-const BASE_URL = 'https://chai-jskq.onrender.com';
+import { supabase } from './supabase';
+import { BACKEND_URL } from '../config/env';
 
-// ─── CLONE VOICE (via backend — no API key in app) ───────────────────────────
-export async function cloneVoice(
-  name: string,
-  fileUri: string,
-  description: string
-): Promise<string> {
-  try {
-    const formData = new FormData();
-    formData.append('name', name);
-    formData.append('description', description);
-    formData.append('file', {
-      uri: fileUri,
-      name: 'voice_sample.mp3',
-      type: 'audio/mpeg',
-    } as any);
-
-    const response = await fetch(`${BASE_URL}/voice/clone`, {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || 'Voice cloning failed');
-    }
-
-    const data = await response.json();
-    return data.voice_id;
-  } catch (err: any) {
-    throw new Error(err.message || 'Failed to clone voice');
-  }
-}
+const BASE_URL = BACKEND_URL;
 
 // ─── TEXT TO SPEECH (via backend — no API key in app) ────────────────────────
+// The old open /voice/clone endpoint is removed. Own voice setup goes through
+// src/services/voice.ts. The backend /voice/speak needs a login token and
+// accepts only a default voice or the caller's own voice.
 export async function textToSpeech(
   text: string,
   voiceId: string,
@@ -45,14 +18,20 @@ export async function textToSpeech(
   }
 ): Promise<string> {
   try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('Not signed in');
+
     const response = await fetch(`${BASE_URL}/voice/speak`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
       body: JSON.stringify({ text, voiceId, settings }),
     });
 
     if (!response.ok) {
-      const error = await response.json();
+      const error = await response.json().catch(() => ({} as any));
       throw new Error(error.error || 'TTS failed');
     }
 

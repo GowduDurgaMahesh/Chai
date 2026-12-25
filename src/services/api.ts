@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { BACKEND_URL } from '../config/env';
 
-const BASE_URL = 'https://chai-jskq.onrender.com';
+const BASE_URL = BACKEND_URL;
 
 const api = axios.create({
   baseURL: BASE_URL,
