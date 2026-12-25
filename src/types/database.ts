@@ -3,7 +3,7 @@
 // project starts tracking generated types.
 
 export type PlanId = 'free' | 'pro' | 'premium';
-export type ConnectionStatus = 'pending' | 'active' | 'rejected' | 'revoked' | 'blocked';
+export type ConnectionStatus = 'pending' | 'active' | 'rejected' | 'cancelled' | 'revoked' | 'blocked';
 export type PermissionStatus = 'requested' | 'granted' | 'revoked';
 export type VoiceCloneStatus = 'none' | 'processing' | 'ready' | 'failed';
 export type CallStatus = 'initiated' | 'connecting' | 'active' | 'completed' | 'missed' | 'cancelled' | 'failed';
@@ -259,6 +259,7 @@ export interface RpcFunctions {
   preview_share_token: { Args: { p_token: string }; Returns: PreviewShareTokenResult[] };
   request_connection: { Args: { p_token: string; p_message?: string | null }; Returns: string };
   respond_connection: { Args: { p_connection_id: string; p_approve: boolean }; Returns: 'active' | 'rejected' };
+  cancel_connection_request: { Args: { p_connection_id: string }; Returns: 'cancelled' };
   remove_connection: { Args: { p_connection_id: string }; Returns: undefined };
   request_voice_access: { Args: { p_connection_id: string }; Returns: undefined };
   grant_voice_access: { Args: { p_connection_id: string }; Returns: undefined };

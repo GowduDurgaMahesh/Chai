@@ -1,0 +1,241 @@
+import { supabase } from './supabase';
+import { BACKEND_URL } from '../config/env';
+
+// ─── Connections (Phase 39 model) ─────────────────────────────────────────────
+// The app never writes the connection tables directly. All changes go through
+// the SECURITY DEFINER functions. Reads use the connection_profiles view, which
+// hides internal user IDs and voice secrets.
+
+export type ConnectionStatus = 'pending' | 'active' | 'rejected' | 'cancelled' | 'revoked' | 'blocked';
+export type PlanId = 'free' | 'pro' | 'premium';
+
+export interface ConnectionProfile {
+  connection_id: string;
+  status: ConnectionStatus;
+  direction: 'incoming' | 'outgoing';
+  i_am_owner: boolean;
+  peer_name: string | null;
+  peer_avatar_path: string | null;
+  peer_contact_id: string | null;
+  peer_about_me: string | null;
+  peer_about_character: string | null;
+  peer_voice_available: boolean;
+  peer_granted_me_voice: boolean;
+  my_voice_granted_to_peer: boolean;
+  peer_requested_my_voice: boolean;
+  my_voice_request_pending: boolean;
+  created_at: string;
+  updated_at: string;
+  status_changed_at: string | null;
+}
+
+export interface CallHistoryItem {
+  call_id: string;
+  connection_id: string | null;
+  call_type: 'connection_voice' | 'ai_extension' | 'listen_mode';
+  status: 'initiated' | 'connecting' | 'active' | 'completed' | 'missed' | 'cancelled' | 'failed';
+  direction: 'incoming' | 'outgoing';
+  peer_name: string | null;
+  peer_avatar_path: string | null;
+  initiated_at: string;
+  connected_at: string | null;
+  ended_at: string | null;
+  duration_seconds: number | null;
+  end_reason: string | null;
+  has_summary: boolean;
+}
+
+const CONNECTION_COLUMNS =
+  'connection_id, status, direction, i_am_owner, peer_name, peer_avatar_path, ' +
+  'peer_contact_id, peer_about_me, peer_about_character, peer_voice_available, ' +
+  'peer_granted_me_voice, my_voice_granted_to_peer, peer_requested_my_voice, ' +
+  'my_voice_request_pending, created_at, updated_at, status_changed_at';
+
+const CALL_HISTORY_COLUMNS =
+  'call_id, connection_id, call_type, status, direction, peer_name, peer_avatar_path, ' +
+  'initiated_at, connected_at, ended_at, duration_seconds, end_reason, has_summary';
+
+// Turn a Postgres / PostgREST error into an error that carries the code
+// (for example VOICE_ACCESS_DENIED) so screens can show a local message.
+function rpcError(error: any): Error & { code?: string } {
+  const raw = String(error?.message || 'UNKNOWN');
+  const match = raw.match(/[A-Z][A-Z_]{3,}/);
+  const code = match ? match[0] : 'UNKNOWN';
+  const err = new Error(code) as Error & { code?: string };
+  err.code = code;
+  return err;
+}
+
+export function isCallable(c: ConnectionProfile): boolean {
+  return c.status === 'active' && c.peer_granted_me_voice && c.peer_voice_available;
+}
+
+export async function getMyConnections(): Promise<ConnectionProfile[]> {
+  const { data, error } = await supabase
+    .from('connection_profiles')
+    .select(CONNECTION_COLUMNS)
+    .order('updated_at', { ascending: false });
+  if (error) throw rpcError(error);
+  return (data ?? []) as unknown as ConnectionProfile[];
+}
+
+export async function getConnection(connectionId: string): Promise<ConnectionProfile | null> {
+  const { data, error } = await supabase
+    .from('connection_profiles')
+    .select(CONNECTION_COLUMNS)
+    .eq('connection_id', connectionId)
+    .maybeSingle();
+  if (error) throw rpcError(error);
+  return (data as ConnectionProfile | null) ?? null;
+}
+
+export async function respondConnection(connectionId: string, approve: boolean): Promise<void> {
+  const { error } = await supabase.rpc('respond_connection', {
+    p_connection_id: connectionId,
+    p_approve: approve,
+  });
+  if (error) throw rpcError(error);
+}
+
+// Cancel an outgoing pending request. Only the requester can do this.
+export async function cancelConnectionRequest(connectionId: string): Promise<void> {
+  const { error } = await supabase.rpc('cancel_connection_request', {
+    p_connection_id: connectionId,
+  });
+  if (error) throw rpcError(error);
+}
+
+// Ask the backend to send an Expo push to the owner. This is best effort:
+// the connection request is already saved in the database.
+export async function notifyConnectionRequest(connectionId: string): Promise<void> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    await fetch(`${BACKEND_URL}/connections/notify-request`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ connectionId }),
+    });
+  } catch {
+    // Push is optional. The request state does not depend on it.
+  }
+}
+
+export async function removeConnection(connectionId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_connection', { p_connection_id: connectionId });
+  if (error) throw rpcError(error);
+}
+
+export async function grantVoiceAccess(connectionId: string): Promise<void> {
+  const { error } = await supabase.rpc('grant_voice_access', { p_connection_id: connectionId });
+  if (error) throw rpcError(error);
+}
+
+export async function revokeVoiceAccess(connectionId: string): Promise<void> {
+  const { error } = await supabase.rpc('revoke_voice_access', { p_connection_id: connectionId });
+  if (error) throw rpcError(error);
+}
+
+export async function requestVoiceAccess(connectionId: string): Promise<void> {
+  const { error } = await supabase.rpc('request_voice_access', { p_connection_id: connectionId });
+  if (error) throw rpcError(error);
+}
+
+export async function blockConnection(connectionId: string, reason: string | null = null): Promise<void> {
+  const { error } = await supabase.rpc('block_connection', {
+    p_connection_id: connectionId,
+    p_reason: reason,
+  });
+  if (error) throw rpcError(error);
+}
+
+export async function unblockConnection(connectionId: string): Promise<void> {
+  const { error } = await supabase.rpc('unblock_connection', { p_connection_id: connectionId });
+  if (error) throw rpcError(error);
+}
+
+export async function startConnectionCall(connectionId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('start_connection_call', {
+    p_connection_id: connectionId,
+  });
+  if (error) throw rpcError(error);
+  if (!data) throw new Error('CALL_START_FAILED');
+  return data as string;
+}
+
+export async function endConnectionCall(callId: string, reason = 'user_hangup'): Promise<void> {
+  const { error } = await supabase.rpc('end_call', {
+    p_call_id: callId,
+    p_reason: reason,
+  });
+  if (error) throw rpcError(error);
+}
+
+export async function getCallHistory(limit = 50): Promise<CallHistoryItem[]> {
+  const { data, error } = await supabase
+    .from('call_history')
+    .select(CALL_HISTORY_COLUMNS)
+    .order('initiated_at', { ascending: false })
+    .limit(limit);
+  if (error) throw rpcError(error);
+  return (data ?? []) as unknown as CallHistoryItem[];
+}
+
+export async function getConnectionCallHistory(
+  connectionId: string,
+  limit = 20
+): Promise<CallHistoryItem[]> {
+  const { data, error } = await supabase
+    .from('call_history')
+    .select(CALL_HISTORY_COLUMNS)
+    .eq('connection_id', connectionId)
+    .order('initiated_at', { ascending: false })
+    .limit(limit);
+  if (error) throw rpcError(error);
+  return (data ?? []) as unknown as CallHistoryItem[];
+}
+
+export async function getMyPlan(): Promise<PlanId> {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return 'free';
+    const { data, error } = await supabase
+      .from('subscriptions')
+      .select('plan, status')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (error || !data || data.status !== 'active') return 'free';
+    if (data.plan === 'pro' || data.plan === 'premium') return data.plan;
+    return 'free';
+  } catch {
+    return 'free';
+  }
+}
+
+// Call-introduction context for the AI voice. Only active connections expose
+// About Character and About Me. The context never includes private memory.
+export async function getConnectionCallContext(
+  connectionId: string | undefined
+): Promise<{ contactName: string; context: string }> {
+  if (!connectionId) return { contactName: '', context: '' };
+  try {
+    const c = await getConnection(connectionId);
+    if (!c || c.status !== 'active') return { contactName: c?.peer_name || '', context: '' };
+    const lines: string[] = [];
+    lines.push(`You are speaking as ${c.peer_name || 'this person'} on a Chai call between connected people.`);
+    if (c.peer_about_character) lines.push(`Introduction style: ${c.peer_about_character}`);
+    if (c.peer_about_me) lines.push(`About them: ${c.peer_about_me}`);
+    return { contactName: c.peer_name || '', context: `\n${lines.join('\n')}` };
+  } catch {
+    return { contactName: '', context: '' };
+  }
+}
+
+export const CALL_LIMITS: Record<PlanId, number> = {
+  free: 3 * 60,
+  pro: 15 * 60,
+  premium: 30 * 60,
+};
