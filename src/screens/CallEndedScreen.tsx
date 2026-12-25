@@ -63,8 +63,7 @@ export default function CallEndedScreen() {
     personaKey,
     callType,
     contactName,
-    contactId,
-    voiceId,
+    connectionId,
     moodKey,
     situation,
     plan,
@@ -121,8 +120,7 @@ export default function CallEndedScreen() {
       situation,
       moodKey,
       callType,
-      contactId,
-      voiceId,
+      connectionId,
       contactName,
       plan,
     });
@@ -452,14 +450,14 @@ export default function CallEndedScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* View contact if applicable */}
-          {contactId && (
+          {/* View connection if applicable */}
+          {connectionId && (
             <TouchableOpacity
               onPress={() =>
                 navigation.navigate(
                   'ContactDetails',
                   {
-                    contactId,
+                    connectionId,
                   }
                 )
               }
@@ -647,7 +645,6 @@ const S = StyleSheet.create({
     height: TOUCH.lg,
 
     borderRadius: RADIUS.pill,
-
     borderWidth: 1.5,
   },
 
