@@ -66,9 +66,12 @@ async function registerForPushNotifications(): Promise<string | null> {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
+        // The app role can read and update its own profile, but it cannot
+        // insert. The signup trigger creates the row, so update it here.
         await supabase
           .from('profiles')
-          .upsert({ id: user.id, push_token: token }, { onConflict: 'id' });
+          .update({ push_token: token })
+          .eq('id', user.id);
       }
     } catch (err) {
       console.log('[Notifications] Could not save token:', err);

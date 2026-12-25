@@ -100,4 +100,9 @@ export const ICONS = {
   document:     'document-text-outline' as IconName,
   shield:       'shield-checkmark-outline' as IconName,
   backspace: 'backspace-outline' as IconName,
+
+  // Sharing
+  share:        'share-social-outline' as IconName,
+  link:         'link-outline' as IconName,
+  copy:         'copy-outline' as IconName,
 } as const;
