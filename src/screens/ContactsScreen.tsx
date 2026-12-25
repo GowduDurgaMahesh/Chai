@@ -1,220 +1,282 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
-  View, Text, TouchableOpacity, FlatList,
-  StyleSheet, StatusBar, TextInput, RefreshControl,
+  View, Text, TouchableOpacity, ScrollView, Image,
+  StyleSheet, StatusBar, TextInput, RefreshControl, ActivityIndicator, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import { useTheme } from '../constants/theme';
-import { supabase } from '../services/supabase';
-import { useStrings } from '../localization/LocalizationContext';
+import { useTheme, getAvatarColor } from '../constants/theme';
 import {
-  ContactRow, SkeletonContactRow, Icon, ICONS,
-} from '../components/ui';
+  getMyConnections, respondConnection, cancelConnectionRequest, isCallable, getMyPlan,
+  ConnectionProfile,
+} from '../services/connections';
+import { getAvatarPublicUrl } from '../services/profile';
+import { useStrings } from '../localization/LocalizationContext';
+import { useConnectionStrings, connectionActionError } from '../localization/connectionStrings';
+import { useShareStrings } from '../localization/shareStrings';
+import { Icon, ICONS } from '../components/ui';
 import {
   SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs,
 } from '../constants/responsive';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-interface Contact {
-  id:            string;
-  name:          string;
-  relation?:     string;
-  mood?:         string;
-  situation?:    string;
-  voice_id?:     string | null;
-  is_favorite?:  boolean;
-  call_count?:   number;
-  last_called_at?: string | null;
+function initialsOf(name: string): string {
+  return name.split(' ').filter(Boolean)
+    .map(w => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 }
 
-// ─── Inline state components ──────────────────────────────────────────────────
-// All use Icon instead of emoji Text for cross-device consistency.
-
-function EmptyContacts({ onAdd, t }: {
-  onAdd: () => void;
-  t: ReturnType<typeof useStrings>;
-}) {
-  const T = useTheme();
-  return (
-    <View style={ES.wrap}>
-      <View style={[ES.iconBox, { backgroundColor: T.surface }]}>
-        <Icon name={ICONS.contactsOut} size={32} color={T.textMuted} />
-      </View>
-      <Text style={[ES.title, { color: T.textPrimary }]}>{t.noContactsYet}</Text>
-      <Text style={[ES.msg, { color: T.textMuted }]}>{t.tapToAddContact}</Text>
-      <TouchableOpacity
-        style={[ES.btn, { backgroundColor: T.answerGreen }]}
-        onPress={onAdd}
-        activeOpacity={0.85}
-      >
-        <Text style={ES.btnText}>{t.addContact}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-function ErrorContacts({ message, onRetry, t }: {
-  message:  string;
-  onRetry:  () => void;
-  t:        ReturnType<typeof useStrings>;
-}) {
-  const T = useTheme();
-  return (
-    <View style={ES.wrap}>
-      <View style={[ES.iconBox, { backgroundColor: T.endRed + '12' }]}>
-        <Icon name={ICONS.warning} size={32} color={T.endRed} />
-      </View>
-      <Text style={[ES.title, { color: T.textPrimary }]}>Could not load contacts</Text>
-      <Text style={[ES.msg, { color: T.textMuted }]}>{message}</Text>
-      <TouchableOpacity
-        style={[ES.btn, { backgroundColor: T.answerGreen }]}
-        onPress={onRetry}
-        activeOpacity={0.85}
-      >
-        <Text style={ES.btnText}>{t.retry}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-function NoResults({ query, t }: {
-  query: string;
-  t:     ReturnType<typeof useStrings>;
-}) {
-  const T = useTheme();
-  return (
-    <View style={ES.wrap}>
-      <View style={[ES.iconBox, { backgroundColor: T.surface }]}>
-        <Icon name={ICONS.search} size={32} color={T.textMuted} />
-      </View>
-      <Text style={[ES.title, { color: T.textPrimary }]}>{t.noResultsFound}</Text>
-      <Text style={[ES.msg, { color: T.textMuted }]}>{t.noResultsFor(query)}</Text>
-    </View>
-  );
-}
-
-const ES = StyleSheet.create({
-  wrap: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
-    padding: SPACING.xxxl, gap: SPACING.md,
-  },
-  iconBox: {
-    width: rw(64), height: rw(64), borderRadius: rw(32),
-    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm,
-  },
-  title: { fontSize: FONT.xl, fontWeight: '600', color: '#202124', textAlign: 'center', letterSpacing: -0.2 },
-  msg:   { fontSize: FONT.sm, color: '#9AA0A6', textAlign: 'center', lineHeight: rs(20) },
-  btn:   {
-    marginTop: SPACING.sm, backgroundColor: '#16A34A',
-    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.xxl,
-    paddingVertical: SPACING.md, minHeight: TOUCH.md,
-  },
-  btnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
-});
-
-// ─── Screen ───────────────────────────────────────────────────────────────────
 export default function ContactsScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const t = useStrings();
+  const c = useConnectionStrings();
+  const sh = useShareStrings();
 
-  const [contacts, setContacts]     = useState<Contact[]>([]);
-  const [loading, setLoading]       = useState(true);
+  const [rows, setRows]           = useState<ConnectionProfile[]>([]);
+  const [loading, setLoading]     = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [search, setSearch]         = useState('');
-  const [loadError, setLoadError]   = useState('');
+  const [search, setSearch]       = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [busyId, setBusyId]       = useState<string | null>(null);
 
   useFocusEffect(
-    useCallback(() => { loadContacts(false); }, [])
+    useCallback(() => { load(false); }, [])
   );
 
-  const loadContacts = async (isRefresh: boolean) => {
+  const load = async (isRefresh: boolean) => {
     if (isRefresh) setRefreshing(true);
     else { setLoading(true); setLoadError(''); }
 
     try {
-      const { data: { user }, error: authErr } = await supabase.auth.getUser();
-      if (authErr || !user) throw new Error('Not authenticated');
-
-      const { data, error: dbErr } = await supabase
-        .from('contacts')
-        .select('id, name, relation, mood, situation, voice_id, is_favorite, call_count, last_called_at')
-        .eq('user_id', user.id)
-        .order('is_favorite', { ascending: false })
-        .order('name',        { ascending: true });
-
-      if (dbErr) throw new Error(dbErr.message);
-      setContacts(data ?? []);
+      const data = await getMyConnections();
+      setRows(data);
       setLoadError('');
     } catch (err: any) {
-      setLoadError(err?.message ?? 'Unknown error');
+      setLoadError(err?.message ?? c.requestFailed);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
 
-  const handleRowPress  = useCallback((id: string) => navigation.navigate('ContactDetails', { contactId: id }), [navigation]);
-  const handleEditPress = useCallback((id: string) => navigation.navigate('EditContact',     { contactId: id }), [navigation]);
+  const handleApprove = useCallback(async (row: ConnectionProfile) => {
+    setBusyId(row.connection_id);
+    try {
+      await respondConnection(row.connection_id, true);
+      await load(true);
+    } catch (err: any) {
+      Alert.alert(c.connectionsTitle, connectionActionError(err?.code, c));
+    } finally {
+      setBusyId(null);
+    }
+  }, [c]);
 
-  const handleCallPress = useCallback((contact: Contact) => {
+  const handleReject = useCallback((row: ConnectionProfile) => {
+    Alert.alert(c.rejectTitle, c.rejectMsg, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: c.reject,
+        style: 'destructive',
+        onPress: async () => {
+          setBusyId(row.connection_id);
+          try {
+            await respondConnection(row.connection_id, false);
+            await load(true);
+          } catch (err: any) {
+            Alert.alert(c.connectionsTitle, connectionActionError(err?.code, c));
+          } finally {
+            setBusyId(null);
+          }
+        },
+      },
+    ]);
+  }, [c, t.cancel]);
+
+  const handleCancel = useCallback((row: ConnectionProfile) => {
+    Alert.alert(c.cancelRequestTitle, c.cancelRequestMsg, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: c.cancelRequest,
+        style: 'destructive',
+        onPress: async () => {
+          setBusyId(row.connection_id);
+          try {
+            await cancelConnectionRequest(row.connection_id);
+            await load(true);
+          } catch (err: any) {
+            Alert.alert(c.connectionsTitle, connectionActionError(err?.code, c));
+          } finally {
+            setBusyId(null);
+          }
+        },
+      },
+    ]);
+  }, [c, t.cancel]);
+
+  const handleCallPress = useCallback(async (row: ConnectionProfile) => {
+    if (!isCallable(row)) {
+      navigation.navigate('ContactDetails', { connectionId: row.connection_id });
+      return;
+    }
+    const plan = await getMyPlan();
     navigation.navigate('Dialing', {
       personaKey:  'friend',
       situation: {
         id:    'custom',
-        label: contact.situation || 'Just wanted to hear your voice',
+        label: 'Just wanted to hear your voice',
         emoji: '📞',
       },
-      moodKey:     (contact.mood?.toLowerCase() ?? 'calm') as any,
-      callType:    'listen',
-      contactId:   contact.id,
-      voiceId:     contact.voice_id ?? undefined,
-      contactName: contact.name,
+      moodKey:      'calm',
+      callType:     'listen',
+      connectionId: row.connection_id,
+      contactName:  row.peer_name || 'Unknown',
+      plan,
     });
   }, [navigation]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return contacts;
-    return contacts.filter(c =>
-      c.name.toLowerCase().includes(q) ||
-      (c.relation?.toLowerCase() ?? '').includes(q)
-    );
-  }, [contacts, search]);
+  const q = search.trim().toLowerCase();
+  const matches = useCallback((row: ConnectionProfile) => {
+    if (!q) return true;
+    return (row.peer_name || '').toLowerCase().includes(q)
+      || (row.peer_contact_id || '').toLowerCase().includes(q);
+  }, [q]);
 
-  const renderItem = useCallback(
-    ({ item, index }: { item: Contact; index: number }) => (
-      <ContactRow
-        id={item.id}
-        name={item.name}
-        relation={item.relation}
-        isFavorite={item.is_favorite}
-        isLast={index === filtered.length - 1}
-        onPress={()       => handleRowPress(item.id)}
-        onEditPress={()   => handleEditPress(item.id)}
-        onCallPress={()   => handleCallPress(item)}
-      />
-    ),
-    [filtered.length, handleRowPress, handleEditPress, handleCallPress]
+  const incoming = useMemo(
+    () => rows.filter(r => r.status === 'pending' && r.direction === 'incoming' && matches(r)),
+    [rows, matches]
+  );
+  const outgoing = useMemo(
+    () => rows.filter(r => r.status === 'pending' && r.direction === 'outgoing' && matches(r)),
+    [rows, matches]
+  );
+  const active = useMemo(
+    () => rows.filter(r => r.status === 'active' && matches(r)),
+    [rows, matches]
+  );
+  const blocked = useMemo(
+    () => rows.filter(r => r.status === 'blocked' && matches(r)),
+    [rows, matches]
   );
 
-  // ── Skeleton ──────────────────────────────────────────────────────────────
-  const SkeletonList = () => (
-    <View>
-      {[1,2,3,4,5].map(i => (
-        <View key={i} style={[SK.row, { borderBottomColor: T.divider }]}>
-          <View style={[SK.avatar, { backgroundColor: T.surface }]} />
-          <View style={SK.lines}>
-            <View style={[SK.line1, { backgroundColor: T.surface }]} />
-            <View style={[SK.line2, { backgroundColor: T.surface }]} />
+  const voiceLine = (row: ConnectionProfile): { text: string; color: string } => {
+    if (row.peer_granted_me_voice && row.peer_voice_available) return { text: c.voiceGranted, color: T.answerGreen };
+    if (row.my_voice_request_pending) return { text: c.voiceRequestPending, color: T.textMuted };
+    if (row.peer_voice_available) return { text: c.voiceNotShared, color: T.textMuted };
+    return { text: c.voiceUnavailable, color: T.textMuted };
+  };
+
+  const renderRow = (row: ConnectionProfile, isLast: boolean) => {
+    const name = row.peer_name || 'Unknown';
+    const avatarUrl = getAvatarPublicUrl(row.peer_avatar_path);
+    const color = getAvatarColor(name);
+    const busy = busyId === row.connection_id;
+    const canCall = isCallable(row);
+    const voice = voiceLine(row);
+
+    let subtitle = '';
+    let subtitleColor: string = T.textMuted;
+    if (row.status === 'active') {
+      subtitle = voice.text;
+      subtitleColor = voice.color;
+    } else if (row.status === 'pending') {
+      subtitle = row.direction === 'incoming' ? c.incomingRequest : c.waitingApproval;
+    } else if (row.status === 'blocked') {
+      subtitle = c.blockedLabel;
+      subtitleColor = T.endRed;
+    }
+
+    return (
+      <View
+        key={row.connection_id}
+        style={[
+          S.row,
+          !isLast && { borderBottomWidth: 1, borderBottomColor: T.divider },
+        ]}
+      >
+        <TouchableOpacity
+          style={S.rowMain}
+          onPress={() => navigation.navigate('ContactDetails', { connectionId: row.connection_id })}
+          activeOpacity={0.7}
+          accessibilityLabel={name}
+        >
+          <View style={[S.avatar, { backgroundColor: color }]}>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={S.avatarImg} />
+            ) : (
+              <Text style={S.avatarText}>{initialsOf(name)}</Text>
+            )}
           </View>
-        </View>
-      ))}
-    </View>
-  );
+          <View style={S.info}>
+            <Text style={[S.name, { color: T.textPrimary }]} numberOfLines={1}>{name}</Text>
+            <Text style={[S.sub, { color: subtitleColor }]} numberOfLines={1}>{subtitle}</Text>
+          </View>
+        </TouchableOpacity>
 
-  const showFlatList = !loading && !loadError && contacts.length > 0;
+        {row.status === 'pending' && row.direction === 'incoming' ? (
+          <View style={S.rowActions}>
+            {busy ? (
+              <ActivityIndicator size="small" color={T.answerGreen} />
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={[S.smallBtn, { backgroundColor: T.answerGreen }]}
+                  onPress={() => handleApprove(row)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={c.approve}
+                >
+                  <Text style={S.smallBtnTextPrimary}>{c.approve}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[S.smallBtn, { backgroundColor: T.surface, borderWidth: 1, borderColor: T.divider }]}
+                  onPress={() => handleReject(row)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={c.reject}
+                >
+                  <Text style={[S.smallBtnText, { color: T.textSecondary }]}>{c.reject}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        ) : row.status === 'pending' && row.direction === 'outgoing' ? (
+          <View style={S.rowActions}>
+            {busy ? (
+              <ActivityIndicator size="small" color={T.answerGreen} />
+            ) : (
+              <TouchableOpacity
+                style={[S.smallBtn, { backgroundColor: T.surface, borderWidth: 1, borderColor: T.divider }]}
+                onPress={() => handleCancel(row)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={c.cancelRequest}
+              >
+                <Text style={[S.smallBtnText, { color: T.textSecondary }]}>{c.cancelRequest}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : row.status === 'active' ? (
+          <TouchableOpacity
+            style={[
+              S.callBtn,
+              { backgroundColor: canCall ? T.answerGreen + '15' : T.surface },
+            ]}
+            onPress={() => handleCallPress(row)}
+            activeOpacity={0.7}
+            hitSlop={HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={`${t.call} ${name}`}
+          >
+            <Icon name={ICONS.call} size={16} color={canCall ? T.answerGreen : T.textMuted} />
+          </TouchableOpacity>
+        ) : (
+          <Icon name={ICONS.forward} size={18} color={T.textMuted} />
+        )}
+      </View>
+    );
+  };
+
+  const hasAny = active.length > 0 || incoming.length > 0 || outgoing.length > 0 || blocked.length > 0;
+  const hasRows = rows.some(r => r.status === 'pending' || r.status === 'active' || r.status === 'blocked');
 
   return (
     <SafeAreaView
@@ -236,26 +298,26 @@ export default function ContactsScreen() {
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
-        <Text style={[S.headerTitle, { color: T.textPrimary }]}>{t.contacts}</Text>
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>{c.connectionsTitle}</Text>
         <TouchableOpacity
           style={S.headerSide}
-          onPress={() => navigation.navigate('ContactSetup')}
+          onPress={() => navigation.navigate('ShareContact')}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Add contact"
+          accessibilityLabel={sh.shareContactCta}
           accessibilityRole="button"
         >
-          <Icon name={ICONS.add} size={24} color={T.answerGreen} />
+          <Icon name={ICONS.share} size={22} color={T.answerGreen} />
         </TouchableOpacity>
       </View>
 
-      {/* Search — only when contacts are loaded */}
-      {!loading && !loadError && contacts.length > 0 && (
+      {/* Search */}
+      {!loading && !loadError && hasRows && (
         <View style={[S.searchWrap, { backgroundColor: T.navBg, borderBottomColor: T.divider }]}>
           <View style={[S.searchBox, { backgroundColor: T.searchBg }]}>
             <Icon name={ICONS.search} size={16} color={T.textMuted} />
             <TextInput
               style={[S.searchInput, { color: T.textPrimary }]}
-              placeholder={t.searchContacts}
+              placeholder={c.searchConnections}
               placeholderTextColor={T.textMuted}
               value={search}
               onChangeText={setSearch}
@@ -273,7 +335,7 @@ export default function ContactsScreen() {
       )}
 
       {/* Make a Call banner */}
-      {!loading && !loadError && contacts.length > 0 && !search.trim() && (
+      {!loading && !loadError && hasRows && !search.trim() && (
         <TouchableOpacity
           style={[S.makeCallCard, { backgroundColor: T.answerGreen }]}
           onPress={() => navigation.navigate('Setup')}
@@ -291,77 +353,123 @@ export default function ContactsScreen() {
       )}
 
       {/* Body */}
-      {showFlatList ? (
-        <FlatList
-          data={filtered}
-          keyExtractor={item => item.id}
-          renderItem={renderItem}
+      {loading ? (
+        <View style={S.bodyWrap}>
+          {[1, 2, 3, 4].map(i => (
+            <View key={i} style={[S.row, { borderBottomColor: T.divider, borderBottomWidth: 1 }]}>
+              <View style={S.rowMain}>
+                <View style={[S.avatar, { backgroundColor: T.surface }]} />
+                <View style={S.skelLines}>
+                  <View style={[S.skelLine1, { backgroundColor: T.surface }]} />
+                  <View style={[S.skelLine2, { backgroundColor: T.surface }]} />
+                </View>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : loadError ? (
+        <View style={S.stateWrap}>
+          <View style={[S.stateIconBox, { backgroundColor: T.endRed + '12' }]}>
+            <Icon name={ICONS.warning} size={32} color={T.endRed} />
+          </View>
+          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.requestFailed}</Text>
+          <Text style={[S.stateMsg, { color: T.textMuted }]}>{loadError}</Text>
+          <TouchableOpacity
+            style={[S.stateBtn, { backgroundColor: T.answerGreen }]}
+            onPress={() => load(false)}
+            activeOpacity={0.85}
+          >
+            <Text style={S.stateBtnText}>{t.retry}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : !hasRows ? (
+        <View style={S.stateWrap}>
+          <View style={[S.stateIconBox, { backgroundColor: T.surface }]}>
+            <Icon name={ICONS.contactsOut} size={32} color={T.textMuted} />
+          </View>
+          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.noConnectionsYet}</Text>
+          <Text style={[S.stateMsg, { color: T.textMuted }]}>{c.noConnectionsHint}</Text>
+          <TouchableOpacity
+            style={[S.stateBtn, { backgroundColor: T.answerGreen }]}
+            onPress={() => navigation.navigate('ShareContact')}
+            activeOpacity={0.85}
+          >
+            <Text style={S.stateBtnText}>{sh.shareContactCta}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView
+          style={[S.list, { backgroundColor: T.navBg }]}
+          showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => loadContacts(true)}
+              onRefresh={() => load(true)}
               tintColor={T.answerGreen}
               colors={[T.answerGreen]}
             />
           }
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            search.trim()
-              ? <NoResults query={search.trim()} t={t} />
-              : null
-          }
-          style={[S.list, { backgroundColor: T.bg }]}
-          contentContainerStyle={filtered.length === 0 ? S.emptyFlex : undefined}
-        />
-      ) : (
-        <View style={S.bodyWrap}>
-          {loading ? (
-            <SkeletonList />
-          ) : loadError ? (
-            <ErrorContacts
-              message={loadError}
-              onRetry={() => loadContacts(false)}
-              t={t}
-            />
-          ) : (
-            <EmptyContacts
-              onAdd={() => navigation.navigate('ContactSetup')}
-              t={t}
-            />
+        >
+          {incoming.length > 0 && (
+            <>
+              <Text style={[S.sectionLabel, { color: T.textMuted }]}>
+                {c.requestsSection}{'  '}
+                <Text style={{ color: T.answerGreen }}>{incoming.length}</Text>
+              </Text>
+              {incoming.map((row, i) => renderRow(row, i === incoming.length - 1))}
+            </>
           )}
-        </View>
+
+          {outgoing.length > 0 && (
+            <>
+              <Text style={[S.sectionLabel, { color: T.textMuted }]}>
+                {c.sentSection}{'  '}
+                <Text style={{ color: T.textMuted }}>{outgoing.length}</Text>
+              </Text>
+              {outgoing.map((row, i) => renderRow(row, i === outgoing.length - 1))}
+            </>
+          )}
+
+          {active.length > 0 && (
+            <>
+              <Text style={[S.sectionLabel, { color: T.textMuted }]}>{c.activeSection}</Text>
+              {active.map((row, i) => renderRow(row, i === active.length - 1))}
+            </>
+          )}
+
+          {blocked.length > 0 && (
+            <>
+              <Text style={[S.sectionLabel, { color: T.textMuted }]}>{c.blockedSection}</Text>
+              {blocked.map((row, i) => renderRow(row, i === blocked.length - 1))}
+            </>
+          )}
+
+          {!hasAny && (
+            <View style={S.stateWrap}>
+              <Text style={[S.stateTitle, { color: T.textPrimary }]}>{t.noResultsFound}</Text>
+              <Text style={[S.stateMsg, { color: T.textMuted }]}>{t.noResultsFor(search.trim())}</Text>
+            </View>
+          )}
+
+          <View style={{ height: rw(90) }} />
+        </ScrollView>
       )}
 
       {/* FAB */}
       <TouchableOpacity
         style={[S.fab, { backgroundColor: T.answerGreen }]}
-        onPress={() => navigation.navigate('ContactSetup')}
+        onPress={() => navigation.navigate('ShareContact')}
         activeOpacity={0.85}
-        accessibilityLabel="Add contact"
+        accessibilityLabel={sh.shareContactCta}
         accessibilityRole="button"
       >
-        <Icon name={ICONS.add} size={18} color="#FFF" />
-        <Text style={S.fabText}>{t.addContact}</Text>
+        <Icon name={ICONS.share} size={18} color="#FFF" />
+        <Text style={S.fabText}>{sh.shareContactCta}</Text>
       </TouchableOpacity>
     </SafeAreaView>
   );
 }
 
-// ─── Skeleton styles ──────────────────────────────────────────────────────────
-const SK = StyleSheet.create({
-  row: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
-    borderBottomWidth: 1, gap: SPACING.md, minHeight: TOUCH.lg,
-  },
-  avatar: { width: rw(44), height: rw(44), borderRadius: rw(22), flexShrink: 0 },
-  lines:  { flex: 1, gap: SPACING.sm },
-  line1:  { height: rs(14), borderRadius: RADIUS.sm, width: '55%' },
-  line2:  { height: rs(11), borderRadius: RADIUS.sm, width: '35%' },
-});
-
-// ─── Main styles ──────────────────────────────────────────────────────────────
 const S = StyleSheet.create({
   container: { flex: 1 },
 
@@ -402,8 +510,57 @@ const S = StyleSheet.create({
   makeCallSub:   { color: 'rgba(255,255,255,0.8)', fontSize: FONT.xs, marginTop: rs(2) },
 
   list:     { flex: 1 },
-  emptyFlex: { flexGrow: 1, justifyContent: 'center' },
-  bodyWrap:  { flex: 1 },
+  bodyWrap: { flex: 1 },
+
+  sectionLabel: {
+    fontSize: FONT.xs, fontWeight: '700', letterSpacing: 1,
+    paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg, paddingBottom: SPACING.xs,
+  },
+  row: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.sm,
+    gap: SPACING.sm, minHeight: TOUCH.lg,
+  },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACING.md, minWidth: 0 },
+  avatar: {
+    width: rw(44), height: rw(44), borderRadius: rw(22),
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden',
+  },
+  avatarImg: { width: '100%', height: '100%' },
+  avatarText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '700', letterSpacing: 0.4 },
+  info: { flex: 1, minWidth: 0 },
+  name: { fontSize: FONT.md, fontWeight: '500' },
+  sub:  { fontSize: FONT.sm, marginTop: rs(2) },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, flexShrink: 0 },
+  smallBtn: {
+    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md,
+    paddingVertical: rs(6), minHeight: rs(32), alignItems: 'center', justifyContent: 'center',
+  },
+  smallBtnTextPrimary: { color: '#FFF', fontSize: FONT.xs, fontWeight: '600' },
+  smallBtnText: { fontSize: FONT.xs, fontWeight: '600' },
+  callBtn: {
+    width: rw(36), height: rw(36), borderRadius: rw(18),
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+  },
+  skelLines: { flex: 1, gap: SPACING.sm },
+  skelLine1: { height: rs(14), borderRadius: RADIUS.sm, width: '55%' },
+  skelLine2: { height: rs(11), borderRadius: RADIUS.sm, width: '35%' },
+
+  stateWrap: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    padding: SPACING.xxxl, gap: SPACING.md,
+  },
+  stateIconBox: {
+    width: rw(64), height: rw(64), borderRadius: rw(32),
+    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm,
+  },
+  stateTitle: { fontSize: FONT.xl, fontWeight: '600', textAlign: 'center', letterSpacing: -0.2 },
+  stateMsg:   { fontSize: FONT.sm, textAlign: 'center', lineHeight: rs(20) },
+  stateBtn: {
+    marginTop: SPACING.sm, borderRadius: RADIUS.pill,
+    paddingHorizontal: SPACING.xxl, paddingVertical: SPACING.md, minHeight: TOUCH.md,
+  },
+  stateBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
 
   fab: {
     position: 'absolute', bottom: SPACING.xxl, right: SPACING.xl,
