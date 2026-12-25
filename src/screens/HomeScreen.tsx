@@ -665,7 +665,7 @@ const S = StyleSheet.create({
     gap: SPACING.md,
   },
   emptyIconBox: {
-    width: rw(60), height: rw(60), borderRadius: rw(60),
+    width: rw(60), height: rw(60), borderRadius: rw(30),
     alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.xs,
   },
   emptyTitle: { fontSize: FONT.md, fontWeight: '600', letterSpacing: -0.2, textAlign: 'center' },
