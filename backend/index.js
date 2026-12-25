@@ -3,11 +3,11 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const { Readable } = require('stream');
 const axios = require('axios');
 const multer = require('multer');
 const FormData = require('form-data');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { createClient } = require('@supabase/supabase-js');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -20,6 +20,40 @@ const app = express();
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
 const ELEVENLABS_BASE = 'https://api.elevenlabs.io/v1';
+
+// Public base URL of this server. Used for the keep-alive ping and for share
+// link handoff pages. Set it in the backend .env file.
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+// App URL scheme. Must match "scheme" in app.json.
+const APP_SCHEME = (process.env.APP_SCHEME || 'chai').trim();
+
+// Server-only Supabase client. Used to check login tokens and to write the
+// voice profile after the user proves ownership of the login.
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseAdmin = (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY)
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  : null;
+
+const VOICE_BUCKET = 'voice-files';
+const SAFE_VOICE_COLUMNS =
+  'id, clone_status, is_enabled, is_deleted, duration_seconds, file_size_bytes, ' +
+  'consent_confirmed_at, mime_type, disabled_at, created_at, updated_at';
+
+const ALLOWED_VOICE_MIME = {
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/aac': 'aac',
+  'audio/ogg': 'ogg',
+  'audio/webm': 'webm',
+};
 
 const DEFAULT_VOICES = {
   alloy: '21m00Tcm4TlvDq8ikWAM',
@@ -40,6 +74,7 @@ app.use(cors({
     callback(null, true);
   },
   methods: ['GET', 'POST'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 
 app.use(express.json({ limit: '10mb' }));
@@ -77,6 +112,49 @@ const generalLimiter = rateLimit({
 });
 
 app.use(generalLimiter);
+
+// ─── AUTH (Supabase login token) ──────────────────────────────────────────────
+async function requireAuth(req, res, next) {
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: 'SERVER_NOT_CONFIGURED', message: 'Server is not configured.' });
+  }
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) {
+    return res.status(401).json({ error: 'NOT_AUTHENTICATED', message: 'Please sign in.' });
+  }
+  try {
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data || !data.user) {
+      return res.status(401).json({ error: 'NOT_AUTHENTICATED', message: 'Please sign in again.' });
+    }
+    req.user = data.user;
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: 'NOT_AUTHENTICATED', message: 'Please sign in again.' });
+  }
+}
+
+async function getOwnVoiceRow(userId) {
+  const { data, error } = await supabaseAdmin
+    .from('voice_profiles')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
+}
+
+async function deleteProviderVoice(voiceId) {
+  if (!voiceId || !ELEVENLABS_API_KEY) return;
+  try {
+    await axios.delete(`${ELEVENLABS_BASE}/voices/${encodeURIComponent(voiceId)}`, {
+      headers: { 'xi-api-key': ELEVENLABS_API_KEY },
+    });
+  } catch (err) {
+    console.warn('[voice] provider delete failed:', err.message);
+  }
+}
 
 // ─── GREETING CACHE ───────────────────────────────────────────────────────────
 const greetingCache = new Map();
@@ -164,44 +242,333 @@ app.get('/ping', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// ─── ELEVENLABS: CLONE VOICE ──────────────────────────────────────────────────
-app.post('/voice/clone', uploadLimiter, upload.single('file'), async (req, res) => {
+// ─── SHARE LINK HANDOFF PAGE ──────────────────────────────────────────────────
+// A shared link looks like: <PUBLIC_BASE_URL>/share/<64-char token>.
+// This page only hands off to the app. It shows no profile data, does not use
+// the token and does not create a connection. The app asks the database to
+// preview the token and to send the request.
+function sharePageShell(title, body, extraHead = '') {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>${title}</title>
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f6f7f8; color: #111827; }
+  main { max-width: 420px; margin: 0 auto; padding: 48px 24px; text-align: center; }
+  .logo { width: 64px; height: 64px; border-radius: 18px; background: #16A34A; color: #fff; font-weight: 700; font-size: 22px; display: flex; align-items: center; justify-content: center; margin: 0 auto 24px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  p { font-size: 15px; line-height: 1.5; color: #4B5563; margin: 0 0 16px; }
+  a.btn { display: inline-block; background: #16A34A; color: #fff; text-decoration: none; font-weight: 600; padding: 14px 28px; border-radius: 999px; margin: 8px 0 20px; }
+  .small { font-size: 13px; color: #6B7280; }
+</style>
+${extraHead}
+</head>
+<body>
+<main>
+  <div class="logo">chai</div>
+  ${body}
+</main>
+</body>
+</html>`;
+}
+
+app.get('/share/:token', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  res.set('X-Robots-Tag', 'noindex, nofollow');
+
+  const token = String(req.params.token || '');
+  if (!/^[0-9a-f]{64}$/.test(token)) {
+    res.status(400).type('html').send(sharePageShell(
+      'Link not valid',
+      '<h1>This link is not valid</h1><p>Ask the person to send you a new Chai contact link.</p>'
+    ));
+    return;
+  }
+
+  const deepLink = `${APP_SCHEME}://connect?token=${token}`;
+  const body = [
+    '<h1>A Chai contact link</h1>',
+    '<p>Tap the button to open Chai and view the request.</p>',
+    `<a class="btn" href="${deepLink}">Open Chai</a>`,
+    '<p class="small">If Chai is not installed, install it first, then open this link again.</p>',
+    '<p class="small">This link only starts a connection request. It does not give voice access. The link works for 1 hour after it was created.</p>',
+    '<script>setTimeout(function () { window.location.href = ' + JSON.stringify(deepLink) + '; }, 150);</script>',
+  ].join('\n  ');
+  res.type('html').send(sharePageShell('Open Chai', body));
+});
+
+// ─── PROFILE: AI DRAFT FOR ABOUT ME ──────────────────────────────────────────
+// The AI gets only the public profile text: name, About Me and About Character.
+// Private AI memory (memory_text) is never selected or sent. The draft goes
+// back to the app for review. Nothing is saved or published here.
+app.post('/profile/expand-about', requireAuth, aiLimiter, async (req, res) => {
   try {
-    const { name, description } = req.body;
-    if (!req.file) return res.status(400).json({ error: 'Audio file required' });
-    if (!name || typeof name !== 'string' || name.length > 60) {
-      return res.status(400).json({ error: 'Valid name required (max 60 chars)' });
+    const { data: profile, error } = await supabaseAdmin
+      .from('profiles')
+      .select('full_name, about_me, about_character')
+      .eq('id', req.user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!profile) {
+      return res.status(404).json({ error: 'PROFILE_NOT_FOUND', message: 'Profile not found.' });
+    }
+    if (!profile.full_name || profile.full_name.trim().length < 2) {
+      return res.status(400).json({ error: 'NAME_REQUIRED', message: 'Add your name first.' });
     }
 
-    const formData = new FormData();
-    formData.append('name', name);
-    formData.append('description', (description || '').slice(0, 200));
-    formData.append('files', req.file.buffer, {
-      filename: 'voice_sample.mp3',
-      contentType: 'audio/mpeg',
-    });
+    const prompt = [
+      'Write a short "About Me" text for a Chai user profile.',
+      'Use only the facts below. Do not invent names, ages, jobs, places, family or events.',
+      'First person. 2 to 3 sentences. Plain text. No lists, no emoji. Maximum 400 characters.',
+      '',
+      `Name: ${profile.full_name}`,
+      `About Character: ${profile.about_character || '(not set)'}`,
+      `Current About Me: ${profile.about_me || '(empty)'}`,
+      '',
+      'Return only the About Me text.',
+    ].join('\n');
 
-    const response = await axios.post(
-      `${ELEVENLABS_BASE}/voices/add`,
-      formData,
-      {
+    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    const result = await model.generateContent(prompt);
+    const draft = result.response.text().trim().slice(0, 600);
+
+    if (!draft) {
+      return res.status(502).json({ error: 'AI_DRAFT_FAILED', message: 'AI could not write a draft. Try again.' });
+    }
+    res.json({ draft });
+  } catch (err) {
+    console.error('[/profile/expand-about]', err.message);
+    res.status(500).json({ error: 'AI_DRAFT_FAILED', message: 'AI could not write a draft. Try again.' });
+  }
+});
+
+// ─── OWN VOICE: CLONE OR REPLACE ─────────────────────────────────────────────
+// Rules:
+//   * A login token is required. The voice always belongs to req.user.id.
+//   * The user must confirm (consent=true) that the sample is their own voice.
+//   * A second live voice needs replace=true. The old model is removed only
+//     after the new one is saved.
+//   * Voice ID and storage path stay on the server.
+app.post('/voice/clone', requireAuth, uploadLimiter, upload.single('file'), async (req, res) => {
+  try {
+    const consent = String(req.body?.consent).toLowerCase() === 'true';
+    const replace = String(req.body?.replace).toLowerCase() === 'true';
+
+    if (!consent) {
+      return res.status(400).json({
+        error: 'CONSENT_REQUIRED',
+        message: 'Confirm that this is your own voice.',
+      });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'FILE_REQUIRED', message: 'Audio sample required.' });
+    }
+
+    const mime = String(req.file.mimetype || '').toLowerCase();
+    const ext = ALLOWED_VOICE_MIME[mime];
+    if (!ext) {
+      return res.status(400).json({
+        error: 'UNSUPPORTED_AUDIO',
+        message: 'Use MP3, M4A, WAV, AAC, OGG or WebM.',
+      });
+    }
+
+    const { data: profile, error: profileErr } = await supabaseAdmin
+      .from('profiles')
+      .select('id, is_active, is_permanently_blocked')
+      .eq('id', req.user.id)
+      .maybeSingle();
+    if (profileErr) throw profileErr;
+    if (!profile || !profile.is_active || profile.is_permanently_blocked) {
+      return res.status(403).json({
+        error: 'ACCOUNT_UNAVAILABLE',
+        message: 'This account cannot change voice settings.',
+      });
+    }
+
+    const existing = await getOwnVoiceRow(req.user.id);
+    const liveVoice = existing && !existing.is_deleted && existing.clone_status === 'ready'
+      ? existing
+      : null;
+
+    if (liveVoice && !replace) {
+      return res.status(409).json({
+        error: 'VOICE_EXISTS',
+        message: 'You already have a voice. Use Replace to change it.',
+      });
+    }
+
+    const oldVoiceId = liveVoice ? liveVoice.elevenlabs_voice_id : null;
+    const oldPath = existing ? existing.storage_path : null;
+
+    const path = `${req.user.id}/voice-sample-${Date.now()}.${ext}`;
+    const { error: upErr } = await supabaseAdmin.storage
+      .from(VOICE_BUCKET)
+      .upload(path, req.file.buffer, { contentType: mime, upsert: false });
+    if (upErr) throw upErr;
+
+    // Ask the voice provider to create the model. Never send the user's name
+    // or email. The model name is a neutral label.
+    let newVoiceId = null;
+    try {
+      const formData = new FormData();
+      formData.append('name', `Chai voice ${req.user.id.slice(0, 8)}`);
+      formData.append('description', 'Own voice sample for a Chai profile');
+      formData.append('files', req.file.buffer, {
+        filename: `voice_sample.${ext}`,
+        contentType: mime,
+      });
+      const response = await axios.post(`${ELEVENLABS_BASE}/voices/add`, formData, {
         headers: {
           'xi-api-key': ELEVENLABS_API_KEY,
           ...formData.getHeaders(),
         },
         maxContentLength: 15 * 1024 * 1024,
-      }
-    );
+      });
+      newVoiceId = response.data?.voice_id || null;
+      if (!newVoiceId) throw new Error('Provider did not return a voice id');
+    } catch (err) {
+      await supabaseAdmin.storage.from(VOICE_BUCKET).remove([path]).catch(() => {});
+      throw err;
+    }
 
-    res.json({ voice_id: response.data.voice_id });
+    const durationRaw = Number(req.body?.durationSeconds);
+    const durationSeconds = Number.isFinite(durationRaw)
+      ? Math.max(0, Math.min(300, Math.round(durationRaw)))
+      : null;
+
+    const row = {
+      user_id: req.user.id,
+      elevenlabs_voice_id: newVoiceId,
+      storage_path: path,
+      clone_status: 'ready',
+      is_enabled: true,
+      is_deleted: false,
+      consent_confirmed_at: new Date().toISOString(),
+      mime_type: mime,
+      disabled_at: null,
+      duration_seconds: durationSeconds,
+      file_size_bytes: req.file.size ?? null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data: saved, error: saveErr } = await supabaseAdmin
+      .from('voice_profiles')
+      .upsert(row, { onConflict: 'user_id' })
+      .select(SAFE_VOICE_COLUMNS)
+      .single();
+
+    if (saveErr) {
+      await deleteProviderVoice(newVoiceId);
+      await supabaseAdmin.storage.from(VOICE_BUCKET).remove([path]).catch(() => {});
+      throw saveErr;
+    }
+
+    // Replace: remove the old model and old sample after the new one is saved.
+    if (oldVoiceId && oldVoiceId !== newVoiceId) {
+      await deleteProviderVoice(oldVoiceId);
+    }
+    if (oldPath && oldPath !== path) {
+      await supabaseAdmin.storage.from(VOICE_BUCKET).remove([oldPath]).catch(() => {});
+    }
+
+    res.json({ voice: saved });
   } catch (err) {
     console.error('[/voice/clone]', err.message);
-    res.status(500).json({ error: 'Voice cloning failed. Please try again.' });
+    res.status(500).json({ error: 'VOICE_CLONE_FAILED', message: 'Voice setup failed. Please try again.' });
+  }
+});
+
+// ─── OWN VOICE: PREVIEW ───────────────────────────────────────────────────────
+// Owner only. kind=clone speaks a short fixed line with the cloned voice.
+// kind=sample returns the stored sample audio. Works while disabled, because
+// the voice is kept; does not work after delete.
+app.post('/voice/preview', requireAuth, voiceLimiter, async (req, res) => {
+  try {
+    const kind = req.body?.kind === 'sample' ? 'sample' : 'clone';
+    const voice = await getOwnVoiceRow(req.user.id);
+
+    if (!voice || voice.is_deleted || voice.clone_status !== 'ready') {
+      return res.status(404).json({ error: 'VOICE_NOT_FOUND', message: 'Voice is not available.' });
+    }
+
+    if (kind === 'sample') {
+      if (!voice.storage_path) {
+        return res.status(404).json({ error: 'SAMPLE_NOT_FOUND', message: 'Sample is not available.' });
+      }
+      const { data: blob, error } = await supabaseAdmin.storage
+        .from(VOICE_BUCKET)
+        .download(voice.storage_path);
+      if (error || !blob) throw error || new Error('Sample download failed');
+      const buffer = Buffer.from(await blob.arrayBuffer());
+      return res.json({
+        audio: buffer.toString('base64'),
+        mimeType: voice.mime_type || 'audio/mp4',
+      });
+    }
+
+    if (!voice.elevenlabs_voice_id) {
+      return res.status(404).json({ error: 'VOICE_NOT_FOUND', message: 'Voice is not available.' });
+    }
+    const audio = await generateSpeech(
+      'Hi, this is a preview of my voice on Chai.',
+      voice.elevenlabs_voice_id
+    );
+    res.json({ audio, mimeType: 'audio/mpeg' });
+  } catch (err) {
+    console.error('[/voice/preview]', err.message);
+    res.status(500).json({ error: 'PREVIEW_FAILED', message: 'Could not play the preview.' });
+  }
+});
+
+// ─── OWN VOICE: DELETE ────────────────────────────────────────────────────────
+// Removes the provider model and the stored sample, then marks the row as
+// deleted. Database triggers revoke voice permissions and end active calls.
+app.post('/voice/delete', requireAuth, voiceLimiter, async (req, res) => {
+  try {
+    const voice = await getOwnVoiceRow(req.user.id);
+    if (!voice || voice.is_deleted) {
+      return res.status(404).json({ error: 'VOICE_NOT_FOUND', message: 'No voice to delete.' });
+    }
+
+    await deleteProviderVoice(voice.elevenlabs_voice_id);
+    if (voice.storage_path) {
+      await supabaseAdmin.storage.from(VOICE_BUCKET).remove([voice.storage_path]).catch(() => {});
+    }
+
+    const { data: saved, error } = await supabaseAdmin
+      .from('voice_profiles')
+      .update({
+        is_deleted: true,
+        is_enabled: false,
+        disabled_at: new Date().toISOString(),
+        elevenlabs_voice_id: null,
+        storage_path: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', req.user.id)
+      .select(SAFE_VOICE_COLUMNS)
+      .single();
+    if (error) throw error;
+
+    res.json({ voice: saved });
+  } catch (err) {
+    console.error('[/voice/delete]', err.message);
+    res.status(500).json({ error: 'VOICE_DELETE_FAILED', message: 'Could not delete the voice. Try again.' });
   }
 });
 
 // ─── ELEVENLABS: TEXT TO SPEECH ───────────────────────────────────────────────
-app.post('/voice/speak', voiceLimiter, async (req, res) => {
+// Needs a login token. Allowed voices: the built-in defaults, or the caller's
+// own ready, non-deleted voice. A user cannot speak with another user's voice.
+app.post('/voice/speak', requireAuth, voiceLimiter, async (req, res) => {
   try {
     const { text, voiceId, settings } = req.body;
     if (!text || typeof text !== 'string' || text.length > 1000) {
@@ -209,6 +576,16 @@ app.post('/voice/speak', voiceLimiter, async (req, res) => {
     }
     if (!voiceId || typeof voiceId !== 'string') {
       return res.status(400).json({ error: 'voiceId required' });
+    }
+
+    const own = await getOwnVoiceRow(req.user.id);
+    const ownUsable = own && !own.is_deleted && own.clone_status === 'ready'
+      ? own.elevenlabs_voice_id
+      : null;
+    const allowed = new Set([...Object.values(DEFAULT_VOICES), ownUsable].filter(Boolean));
+
+    if (!allowed.has(voiceId)) {
+      return res.status(403).json({ error: 'VOICE_NOT_ALLOWED', message: 'You cannot use this voice.' });
     }
 
     const audio = await generateSpeech(text, voiceId, settings);
@@ -230,7 +607,7 @@ app.post('/respond', aiLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Invalid messages payload' });
   }
   if (typeof systemPrompt !== 'string' || systemPrompt.length > 4000) {
-    return res.status(400).json({ error: 'Invalid systemPrompt' });
+    return res.status(400).json({ error: 'Invalid systemPrompt length' });
   }
 
   try {
@@ -340,6 +717,72 @@ app.post('/notify/engagement', async (req, res) => {
   }
 });
 
+// ─── CONNECTION REQUEST NOTIFICATION ──────────────────────────────────────────
+// Best effort push to the owner of a pending request. Only the requester can
+// trigger it, and only while the request is still pending. No profile data is
+// sent in the push body except the requester's display name.
+const requestNotifyAt = new Map();
+app.post('/connections/notify-request', requireAuth, async (req, res) => {
+  try {
+    const connectionId = typeof req.body?.connectionId === 'string' ? req.body.connectionId : '';
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRe.test(connectionId)) {
+      return res.status(400).json({ error: 'INVALID_CONNECTION' });
+    }
+
+    const { data: conn, error } = await supabaseAdmin
+      .from('connections')
+      .select('id, requester_id, owner_id, status')
+      .eq('id', connectionId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!conn || conn.requester_id !== req.user.id || conn.status !== 'pending') {
+      return res.status(404).json({ error: 'CONNECTION_NOT_FOUND' });
+    }
+
+    const lastSent = requestNotifyAt.get(conn.id) || 0;
+    if (Date.now() - lastSent < 10 * 60 * 1000) {
+      return res.json({ success: false, reason: 'ALREADY_SENT' });
+    }
+
+    const { data: owner, error: ownerErr } = await supabaseAdmin
+      .from('profiles')
+      .select('push_token, is_active, is_permanently_blocked')
+      .eq('id', conn.owner_id)
+      .maybeSingle();
+    if (ownerErr) throw ownerErr;
+    if (!owner || !owner.is_active || owner.is_permanently_blocked || !owner.push_token) {
+      return res.json({ success: false, reason: 'NO_PUSH_TOKEN' });
+    }
+
+    const { data: me } = await supabaseAdmin
+      .from('profiles')
+      .select('full_name')
+      .eq('id', req.user.id)
+      .maybeSingle();
+    const name = (me?.full_name || 'Someone').trim().slice(0, 60) || 'Someone';
+
+    await axios.post(
+      'https://exp.host/--/api/v2/push/send',
+      {
+        to: owner.push_token,
+        title: 'New connection request',
+        body: `${name} wants to connect on Chai. Open Connections to approve or reject.`,
+        sound: 'default',
+        priority: 'high',
+        data: { type: 'connection_request', connectionId: conn.id },
+      },
+      { headers: { 'Content-Type': 'application/json' } }
+    );
+    requestNotifyAt.set(conn.id, Date.now());
+    setTimeout(() => requestNotifyAt.delete(conn.id), 10 * 60 * 1000);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('[/connections/notify-request]', err.message);
+    res.status(500).json({ error: 'Notification failed.' });
+  }
+});
+
 // ─── PUSH NOTIFICATION ────────────────────────────────────────────────────────
 app.post('/notify', async (req, res) => {
   const { pushToken, title, body } = req.body;
@@ -362,9 +805,13 @@ app.listen(PORT, () => {
   console.log(`\n🍵 Chai backend running on port ${PORT}`);
   console.log(`   Ping: http://localhost:${PORT}/ping\n`);
 
+  if (!PUBLIC_BASE_URL) {
+    console.log('   PUBLIC_BASE_URL is not set. Keep-alive ping is off.');
+    return;
+  }
   setInterval(async () => {
     try {
-      await axios.get('https://chai-jskq.onrender.com/ping');
+      await axios.get(`${PUBLIC_BASE_URL}/ping`);
       console.log('[Keep-alive] Pinged successfully');
     } catch (err) {
       console.log('[Keep-alive] Ping failed:', err.message);
