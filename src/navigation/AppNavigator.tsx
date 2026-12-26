@@ -20,6 +20,8 @@ import SettingsScreen        from '../screens/SettingsScreen';
 import ShareContactScreen    from '../screens/ShareContactScreen';
 import ShareConnectScreen    from '../screens/ShareConnectScreen';
 import ContactDetailsScreen  from '../screens/ContactDetailsScreen';
+import ConnectionCallsScreen from '../screens/ConnectionCallsScreen';
+import ConnectionSummariesScreen from '../screens/ConnectionSummariesScreen';
 import EditProfileScreen     from '../screens/EditProfileScreen';
 import MyVoiceScreen         from '../screens/MyVoiceScreen';
 import SubscriptionScreen    from '../screens/SubscriptionScreen';
@@ -43,6 +45,8 @@ export type RootStackParamList = {
   ShareContact:    undefined;
   Connect:         { token?: string } | undefined;
   ContactDetails:  { connectionId: string };
+  ConnectionCalls: { connectionId: string; contactName: string };
+  ConnectionSummaries: { connectionId: string; contactName: string };
   EditProfile:     undefined;
   MyVoice:         undefined;
   Subscription:    undefined;
@@ -167,6 +171,8 @@ export default function AppNavigator() {
         <Stack.Screen name="ShareContact"   component={ShareContactScreen} />
         <Stack.Screen name="Connect"        component={ShareConnectScreen} />
         <Stack.Screen name="ContactDetails" component={ContactDetailsScreen} />
+        <Stack.Screen name="ConnectionCalls" component={ConnectionCallsScreen} />
+        <Stack.Screen name="ConnectionSummaries" component={ConnectionSummariesScreen} />
         <Stack.Screen name="ContactRingtone" component={ContactRingtoneScreen} />
 
         {/* ── Settings ── */}

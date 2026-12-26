@@ -44,6 +44,7 @@ export interface ConnectionStrings {
   outgoingCall: string;
   peerRequestedMyVoice: string;
   requestFailed: string;
+  loadFailedHint: string;
 
   // Connection details
   connectionDetailsTitle: string;
@@ -98,6 +99,83 @@ export interface ConnectionStrings {
   // Calls
   callAgain: string;
   viewProfile: string;
+
+  // New Connections screen
+  pendingSection: string;
+  incomingSection: string;
+  outgoingSection: string;
+  connectedPeopleSection: string;
+  previousSection: string;
+  noIncomingRequests: string;
+  noOutgoingRequests: string;
+  noConnectedPeople: string;
+  noPreviousConnections: string;
+  aboutMeLabel: string;
+  aboutCharacterLabel: string;
+  voiceAvailabilityLabel: string;
+  voiceAvailableLabel: string;
+  voiceUnavailableLabel: string;
+  relationshipStatusLabel: string;
+  connectedStatus: string;
+  voiceAccessStatusLabel: string;
+  theirVoiceShared: string;
+  theirVoiceNotSharedLabel: string;
+  theirVoicePendingLabel: string;
+  theirVoiceUnavailableLabel: string;
+  yourVoiceLabel: string;
+  yourVoiceSharedLabel: string;
+  yourVoiceNotSharedLabel: string;
+  theirVoiceRevokedLabel: string;
+  theirVoiceRevokedDetails: string;
+  yourVoiceRequestedLabel: string;
+  yourVoiceRevokedLabel: string;
+  yourVoiceUnavailableLabel: string;
+  myVoiceUnavailableDetails: string;
+  myVoiceRevokedDetails: string;
+  approveVoiceRequest: string;
+  successVoiceRequested: string;
+  successVoiceApproved: string;
+  successVoiceRevoked: string;
+  moreActions: string;
+  viewCallHistory: string;
+  viewCallSummaries: string;
+  manageVoiceAccess: string;
+  revokeConnection: string;
+  revokeConnectionTitle: string;
+  revokeConnectionMsg: string;
+  reportPerson: string;
+  reportTitle: string;
+  reportHint: string;
+  reportCategoryLabel: string;
+  reportCategoryInappropriate: string;
+  reportCategoryHarassment: string;
+  reportCategoryImpersonation: string;
+  reportCategoryUnwanted: string;
+  reportCategorySpam: string;
+  reportCategoryOther: string;
+  reportDescriptionLabel: string;
+  reportDescriptionPlaceholder: string;
+  reportSubmit: string;
+  reportSuccess: string;
+  reportFailed: string;
+  successApproved: string;
+  successRejected: string;
+  successCancelled: string;
+  successRevoked: string;
+  successBlocked: string;
+  successUnblocked: string;
+  previousHint: string;
+  callHistoryTitle: string;
+  callHistoryEmpty: string;
+  callHistoryEmptyHint: string;
+  callSummariesTitle: string;
+  callSummariesEmpty: string;
+  callSummariesEmptyHint: string;
+  callSummariesPrivate: string;
+  callSummaryFrom: string;
+  callSummaryTopics: string;
+  callSummaryMood: string;
+  hasSummaryBadge: string;
 }
 
 const en: ConnectionStrings = {
@@ -138,6 +216,7 @@ const en: ConnectionStrings = {
   outgoingCall: 'Outgoing call',
   peerRequestedMyVoice: 'They asked to use your voice.',
   requestFailed: 'Could not complete the action. Try again.',
+  loadFailedHint: 'Check your internet connection and try again.',
 
   connectionDetailsTitle: 'Connection',
   connectionNotFound: 'Connection not found',
@@ -189,6 +268,82 @@ const en: ConnectionStrings = {
 
   callAgain: 'Call Again',
   viewProfile: 'View connection profile',
+
+  pendingSection: 'PENDING',
+  incomingSection: 'Incoming requests',
+  outgoingSection: 'Outgoing requests',
+  connectedPeopleSection: 'Connected people',
+  previousSection: 'REVOKED / PREVIOUS',
+  noIncomingRequests: 'No incoming requests',
+  noOutgoingRequests: 'No outgoing requests',
+  noConnectedPeople: 'No connected people yet',
+  noPreviousConnections: 'No previous connections',
+  aboutMeLabel: 'About Me',
+  aboutCharacterLabel: 'About Character',
+  voiceAvailabilityLabel: 'Voice availability',
+  voiceAvailableLabel: 'Voice available',
+  voiceUnavailableLabel: 'Voice not available',
+  relationshipStatusLabel: 'Relationship status',
+  connectedStatus: 'Connected',
+  voiceAccessStatusLabel: 'Voice access status',
+  theirVoiceShared: 'Shared with you',
+  theirVoiceNotSharedLabel: 'Not shared with you',
+  theirVoicePendingLabel: 'Request pending',
+  theirVoiceUnavailableLabel: 'Not available',
+  yourVoiceLabel: 'YOUR VOICE',
+  yourVoiceSharedLabel: 'Shared with them',
+  yourVoiceNotSharedLabel: 'Not shared',
+  theirVoiceRevokedLabel: 'Access revoked',
+  theirVoiceRevokedDetails: 'They revoked your access. Ask again to get new approval.',
+  yourVoiceRequestedLabel: 'Approval needed',
+  yourVoiceRevokedLabel: 'Sharing stopped',
+  yourVoiceUnavailableLabel: 'Your voice is off',
+  myVoiceUnavailableDetails: 'Your voice is off. Turn it on in Settings to share it.',
+  myVoiceRevokedDetails: 'Sharing is stopped. They need your approval again.',
+  approveVoiceRequest: 'Approve request',
+  successVoiceRequested: 'Voice access requested.',
+  successVoiceApproved: 'Voice access approved.',
+  successVoiceRevoked: 'Voice sharing stopped.',
+  moreActions: 'More actions',
+  viewCallHistory: 'View call history',
+  viewCallSummaries: 'View call summaries',
+  manageVoiceAccess: 'Manage voice access',
+  revokeConnection: 'Revoke connection',
+  revokeConnectionTitle: 'Revoke connection?',
+  revokeConnectionMsg: 'This ends the connection and stops voice access in both directions.',
+  reportPerson: 'Report',
+  reportTitle: 'Report this person',
+  reportHint: 'Your report is private. The other person is not told.',
+  reportCategoryLabel: 'Reason',
+  reportCategoryInappropriate: 'Inappropriate content',
+  reportCategoryHarassment: 'Harassment',
+  reportCategoryImpersonation: 'Impersonation',
+  reportCategoryUnwanted: 'Unwanted contact',
+  reportCategorySpam: 'Spam',
+  reportCategoryOther: 'Other',
+  reportDescriptionLabel: 'More details (optional)',
+  reportDescriptionPlaceholder: 'Tell us what happened...',
+  reportSubmit: 'Send report',
+  reportSuccess: 'Report sent. Our team will review it.',
+  reportFailed: 'Could not send the report. Try again.',
+  successApproved: 'Request approved. You are now connected.',
+  successRejected: 'Request rejected.',
+  successCancelled: 'Request cancelled.',
+  successRevoked: 'Connection revoked.',
+  successBlocked: 'Person blocked.',
+  successUnblocked: 'Person unblocked.',
+  previousHint: 'These connections ended. They have no access to your voice.',
+  callHistoryTitle: 'Call history',
+  callHistoryEmpty: 'No calls yet',
+  callHistoryEmptyHint: 'Calls with this person will show here.',
+  callSummariesTitle: 'Call summaries',
+  callSummariesEmpty: 'No summaries yet',
+  callSummariesEmptyHint: 'Summaries show here after a call ends and a summary is made.',
+  callSummariesPrivate: 'Only you can read your summaries.',
+  callSummaryFrom: 'From call on',
+  callSummaryTopics: 'Topics',
+  callSummaryMood: 'Mood',
+  hasSummaryBadge: 'Summary',
 };
 
 const hi: ConnectionStrings = {
@@ -230,6 +385,18 @@ const hi: ConnectionStrings = {
   outgoingCall: 'जाने वाली कॉल',
   peerRequestedMyVoice: 'उन्होंने आपकी आवाज़ मांगी है।',
   requestFailed: 'कार्रवाई पूरी नहीं हुई। फिर कोशिश करें।',
+  loadFailedHint: 'अपना इंटरनेट कनेक्शन जांचें और फिर से कोशिश करें।',
+  theirVoiceRevokedLabel: 'पहुंच रद्द हुई',
+  theirVoiceRevokedDetails: 'उन्होंने आपकी पहुंच रद्द कर दी। फिर मांगें, ताकि नई स्वीकृति मिल सके।',
+  yourVoiceRequestedLabel: 'स्वीकृति चाहिए',
+  yourVoiceRevokedLabel: 'साझा करना बंद',
+  yourVoiceUnavailableLabel: 'आपकी आवाज़ बंद है',
+  myVoiceUnavailableDetails: 'आपकी आवाज़ बंद है। साझा करने के लिए इसे सेटिंग्स में चालू करें।',
+  myVoiceRevokedDetails: 'साझा करना बंद है। उन्हें आपकी नई स्वीकृति चाहिए।',
+  approveVoiceRequest: 'अनुरोध स्वीकारें',
+  successVoiceRequested: 'आवाज़ की पहुंच मांगी गई।',
+  successVoiceApproved: 'आवाज़ की पहुंच स्वीकार हुई।',
+  successVoiceRevoked: 'आवाज़ साझा करना बंद हुआ।',
   connectionDetailsTitle: 'कनेक्शन',
   connectionNotFound: 'कनेक्शन नहीं मिला',
   connectionNotFoundMsg: 'यह कनेक्शन हटाया गया हो सकता है।',
@@ -278,6 +445,71 @@ const hi: ConnectionStrings = {
   callErrorGeneric: 'कॉल शुरू नहीं हो सकी। फिर कोशिश करें।',
   callAgain: 'फिर कॉल करें',
   viewProfile: 'कनेक्शन प्रोफ़ाइल देखें',
+
+  pendingSection: 'लंबित',
+  incomingSection: 'आए हुए अनुरोध',
+  outgoingSection: 'भेजे गए अनुरोध',
+  connectedPeopleSection: 'जुड़े हुए लोग',
+  previousSection: 'हटाए गए / पुराने',
+  noIncomingRequests: 'कोई आया हुआ अनुरोध नहीं',
+  noOutgoingRequests: 'कोई भेजा गया अनुरोध नहीं',
+  noConnectedPeople: 'अभी कोई जुड़ा हुआ व्यक्ति नहीं',
+  noPreviousConnections: 'कोई पुराना कनेक्शन नहीं',
+  aboutMeLabel: 'मेरे बारे में',
+  aboutCharacterLabel: 'स्वभाव के बारे में',
+  voiceAvailabilityLabel: 'आवाज़ की उपलब्धता',
+  voiceAvailableLabel: 'आवाज़ उपलब्ध',
+  voiceUnavailableLabel: 'आवाज़ उपलब्ध नहीं',
+  relationshipStatusLabel: 'रिश्ते की स्थिति',
+  connectedStatus: 'जुड़े हुए',
+  voiceAccessStatusLabel: 'आवाज़ की अनुमति की स्थिति',
+  theirVoiceShared: 'आपके साथ साझा',
+  theirVoiceNotSharedLabel: 'आपके साथ साझा नहीं',
+  theirVoicePendingLabel: 'अनुरोध लंबित',
+  theirVoiceUnavailableLabel: 'उपलब्ध नहीं',
+  yourVoiceLabel: 'आपकी आवाज़',
+  yourVoiceSharedLabel: 'उनके साथ साझा',
+  yourVoiceNotSharedLabel: 'साझा नहीं',
+  moreActions: 'और विकल्प',
+  viewCallHistory: 'कॉल इतिहास देखें',
+  viewCallSummaries: 'कॉल सारांश देखें',
+  manageVoiceAccess: 'आवाज़ की अनुमति प्रबंधित करें',
+  revokeConnection: 'कनेक्शन रद्द करें',
+  revokeConnectionTitle: 'कनेक्शन रद्द करें?',
+  revokeConnectionMsg: 'इससे कनेक्शन खत्म हो जाता है और दोनों तरफ आवाज़ की अनुमति रुकती है।',
+  reportPerson: 'रिपोर्ट करें',
+  reportTitle: 'इस व्यक्ति की रिपोर्ट करें',
+  reportHint: 'आपकी रिपोर्ट निजी है। दूसरे व्यक्ति को इसकी जानकारी नहीं दी जाती।',
+  reportCategoryLabel: 'कारण',
+  reportCategoryInappropriate: 'अनुचित सामग्री',
+  reportCategoryHarassment: 'उत्पीड़न',
+  reportCategoryImpersonation: 'किसी और का रूप धारण करना',
+  reportCategoryUnwanted: 'अनचाहा संपर्क',
+  reportCategorySpam: 'स्पैम',
+  reportCategoryOther: 'अन्य',
+  reportDescriptionLabel: 'और जानकारी (वैकल्पिक)',
+  reportDescriptionPlaceholder: 'बताएं कि क्या हुआ...',
+  reportSubmit: 'रिपोर्ट भेजें',
+  reportSuccess: 'रिपोर्ट भेज दी गई। हमारी टीम इसे देखेगी।',
+  reportFailed: 'रिपोर्ट नहीं भेजी जा सकी। फिर कोशिश करें।',
+  successApproved: 'अनुरोध स्वीकार हुआ। अब आप जुड़े हुए हैं।',
+  successRejected: 'अनुरोध अस्वीकार हुआ।',
+  successCancelled: 'अनुरोध रद्द हुआ।',
+  successRevoked: 'कनेक्शन रद्द हुआ।',
+  successBlocked: 'व्यक्ति को ब्लॉक किया गया।',
+  successUnblocked: 'व्यक्ति का ब्लॉक हटाया गया।',
+  previousHint: 'ये कनेक्शन खत्म हो चुके हैं। इनके पास आपकी आवाज़ की अनुमति नहीं है।',
+  callHistoryTitle: 'कॉल इतिहास',
+  callHistoryEmpty: 'अभी कोई कॉल नहीं',
+  callHistoryEmptyHint: 'इस व्यक्ति के साथ कॉल यहाँ दिखेंगी।',
+  callSummariesTitle: 'कॉल सारांश',
+  callSummariesEmpty: 'अभी कोई सारांश नहीं',
+  callSummariesEmptyHint: 'कॉल खत्म होने और सारांश बनने के बाद सारांश यहाँ दिखते हैं।',
+  callSummariesPrivate: 'आपके सारांश केवल आप पढ़ सकते हैं।',
+  callSummaryFrom: 'कॉल की तारीख',
+  callSummaryTopics: 'विषय',
+  callSummaryMood: 'मूड',
+  hasSummaryBadge: 'सारांश',
 };
 
 const T: Record<LangCode, ConnectionStrings> = {
@@ -315,6 +547,9 @@ export function callErrorMessage(code: string | undefined, c: ConnectionStrings)
       return c.callErrorAlreadyActive;
     case 'VOICE_UNAVAILABLE':
       return c.callErrorVoiceUnavailable;
+    case 'PERMISSION_NOT_FOUND':
+    case 'INVALID_DIRECTION':
+      return c.actionFailed;
     default:
       return c.callErrorGeneric;
   }

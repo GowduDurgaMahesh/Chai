@@ -215,6 +215,9 @@ export interface ConnectionProfile {
   my_voice_granted_to_peer: boolean;
   peer_requested_my_voice: boolean;
   my_voice_request_pending: boolean;
+  their_voice_access: 'granted' | 'requested' | 'revoked' | 'none';
+  my_voice_access: 'granted' | 'requested' | 'revoked' | 'none';
+  my_voice_available: boolean;
   created_at: string;
   updated_at: string;
   status_changed_at: string | null;
@@ -263,7 +266,10 @@ export interface RpcFunctions {
   remove_connection: { Args: { p_connection_id: string }; Returns: undefined };
   request_voice_access: { Args: { p_connection_id: string }; Returns: undefined };
   grant_voice_access: { Args: { p_connection_id: string }; Returns: undefined };
-  revoke_voice_access: { Args: { p_connection_id: string }; Returns: undefined };
+  revoke_voice_access: {
+    Args: { p_connection_id: string; p_direction: 'my_voice' | 'peer_voice' };
+    Returns: undefined;
+  };
   start_connection_call: { Args: { p_connection_id: string }; Returns: string };
   end_call: { Args: { p_call_id: string; p_reason?: string }; Returns: undefined };
   block_connection: { Args: { p_connection_id: string; p_reason?: string | null }; Returns: undefined };

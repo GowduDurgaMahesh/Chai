@@ -114,7 +114,12 @@ export default function ContactDetailsScreen() {
   const handleRevoke = () => {
     Alert.alert(c.stopSharingVoice, c.myVoiceShared, [
       { text: t.cancel, style: 'cancel' },
-      { text: c.stopSharingVoice, style: 'destructive', onPress: () => runAction('revoke', () => revokeVoiceAccess(connectionId)) },
+      {
+        text: c.stopSharingVoice,
+        style: 'destructive',
+        // Revoke only my own voice direction. The peer's grant stays as it is.
+        onPress: () => runAction('revoke', () => revokeVoiceAccess(connectionId, 'my_voice')),
+      },
     ]);
   };
 
@@ -226,6 +231,28 @@ export default function ContactDetailsScreen() {
             : conn.status === 'revoked' ? c.revokedLabel
               : isIncoming ? c.incomingRequest : c.waitingApproval;
   const statusColor = isBlocked ? T.endRed : isActive && canCall ? T.answerGreen : T.textSecondary;
+
+  // Their voice -> me (controlled by them).
+  const theirVoiceText = !conn.peer_voice_available
+    ? c.theirVoiceUnavailable
+    : conn.their_voice_access === 'granted'
+      ? c.theirVoiceGranted
+      : conn.their_voice_access === 'requested'
+        ? c.theirVoicePending
+        : conn.their_voice_access === 'revoked'
+          ? c.theirVoiceRevokedDetails
+          : c.theirVoiceNotShared;
+
+  // My voice -> them (controlled by me).
+  const myVoiceText = !conn.my_voice_available
+    ? c.myVoiceUnavailableDetails
+    : conn.my_voice_access === 'granted'
+      ? c.myVoiceShared
+      : conn.my_voice_access === 'requested'
+        ? c.peerRequestedMyVoice
+        : conn.my_voice_access === 'revoked'
+          ? c.myVoiceRevokedDetails
+          : c.myVoiceNotShared;
 
   return (
     <SafeAreaView
@@ -349,16 +376,8 @@ export default function ContactDetailsScreen() {
           {/* Their voice */}
           <View style={[S.block, { borderBottomColor: T.divider }]}>
             <Text style={[S.blockLabel, { color: T.textSecondary }]}>{c.theirVoiceLabel}</Text>
-            <Text style={[S.blockText, { color: T.textPrimary }]}>
-              {!conn.peer_voice_available
-                ? c.theirVoiceUnavailable
-                : conn.peer_granted_me_voice
-                  ? c.theirVoiceGranted
-                  : conn.my_voice_request_pending
-                    ? c.theirVoicePending
-                    : c.theirVoiceNotShared}
-            </Text>
-            {isActive && conn.peer_voice_available && !conn.peer_granted_me_voice && !conn.my_voice_request_pending ? (
+            <Text style={[S.blockText, { color: T.textPrimary }]}>{theirVoiceText}</Text>
+            {isActive && conn.peer_voice_available && conn.their_voice_access !== 'granted' && conn.their_voice_access !== 'requested' ? (
               <>
                 <Text style={[S.hint, { color: T.textMuted }]}>{c.requestVoiceHint}</Text>
                 <TouchableOpacity
@@ -382,13 +401,8 @@ export default function ContactDetailsScreen() {
           {isActive && (
             <View style={S.block}>
               <Text style={[S.blockLabel, { color: T.textSecondary }]}>{c.myVoiceLabel}</Text>
-              <Text style={[S.blockText, { color: T.textPrimary }]}>
-                {conn.my_voice_granted_to_peer ? c.myVoiceShared : c.myVoiceNotShared}
-              </Text>
-              {conn.peer_requested_my_voice && !conn.my_voice_granted_to_peer ? (
-                <Text style={[S.hint, { color: T.answerGreen }]}>{c.peerRequestedMyVoice}</Text>
-              ) : null}
-              {conn.my_voice_granted_to_peer ? (
+              <Text style={[S.blockText, { color: T.textPrimary }]}>{myVoiceText}</Text>
+              {conn.my_voice_access === 'granted' ? (
                 <TouchableOpacity
                   style={[S.secondaryBtn, { borderColor: T.endRed + '55', backgroundColor: T.endRed + '08' }]}
                   onPress={handleRevoke}
@@ -402,7 +416,7 @@ export default function ContactDetailsScreen() {
                   )}
                   <Text style={[S.secondaryBtnText, { color: T.endRed }]}>{c.stopSharingVoice}</Text>
                 </TouchableOpacity>
-              ) : (
+              ) : conn.my_voice_available ? (
                 <TouchableOpacity
                   style={[S.secondaryBtn, { borderColor: T.answerGreen + '66', backgroundColor: T.answerGreen + '10' }]}
                   onPress={handleGrant}
@@ -414,9 +428,11 @@ export default function ContactDetailsScreen() {
                   ) : (
                     <Icon name={ICONS.mic} size={16} color={T.answerGreen} />
                   )}
-                  <Text style={[S.secondaryBtnText, { color: T.answerGreen }]}>{c.shareMyVoice}</Text>
+                  <Text style={[S.secondaryBtnText, { color: T.answerGreen }]}>
+                    {conn.my_voice_access === 'requested' ? c.approveVoiceRequest : c.shareMyVoice}
+                  </Text>
                 </TouchableOpacity>
-              )}
+              ) : null}
             </View>
           )}
         </View>

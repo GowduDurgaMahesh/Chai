@@ -44,6 +44,10 @@ export const ICONS = {
   search:       'search' as IconName,
   refresh:      'refresh' as IconName,
   cancel:       'close-circle' as IconName,
+  more:         'ellipsis-horizontal' as IconName,
+  history:      'time-outline' as IconName,
+  flag:         'flag-outline' as IconName,
+  revoke:       'person-remove-outline' as IconName,
 
   // Call
   call:         'call' as IconName,

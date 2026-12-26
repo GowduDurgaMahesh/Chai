@@ -9,6 +9,10 @@ import { BACKEND_URL } from '../config/env';
 export type ConnectionStatus = 'pending' | 'active' | 'rejected' | 'cancelled' | 'revoked' | 'blocked';
 export type PlanId = 'free' | 'pro' | 'premium';
 
+// One permission row is one direction (grantor -> grantee).
+export type VoiceAccessDirection = 'my_voice' | 'peer_voice';
+export type VoiceAccessState = 'granted' | 'requested' | 'revoked' | 'none';
+
 export interface ConnectionProfile {
   connection_id: string;
   status: ConnectionStatus;
@@ -24,9 +28,31 @@ export interface ConnectionProfile {
   my_voice_granted_to_peer: boolean;
   peer_requested_my_voice: boolean;
   my_voice_request_pending: boolean;
+  // Directional state: their voice -> me, and my voice -> them.
+  their_voice_access: VoiceAccessState;
+  my_voice_access: VoiceAccessState;
+  my_voice_available: boolean;
   created_at: string;
   updated_at: string;
   status_changed_at: string | null;
+}
+
+export type ReportCategory =
+  | 'inappropriate_content'
+  | 'harassment'
+  | 'impersonation'
+  | 'unwanted_contact'
+  | 'spam'
+  | 'other';
+
+export interface CallSummaryItem {
+  id: string;
+  session_id: string;
+  summary_text: string | null;
+  topics: string[] | null;
+  mood_detected: string | null;
+  generated_at: string | null;
+  created_at: string;
 }
 
 export interface CallHistoryItem {
@@ -49,7 +75,8 @@ const CONNECTION_COLUMNS =
   'connection_id, status, direction, i_am_owner, peer_name, peer_avatar_path, ' +
   'peer_contact_id, peer_about_me, peer_about_character, peer_voice_available, ' +
   'peer_granted_me_voice, my_voice_granted_to_peer, peer_requested_my_voice, ' +
-  'my_voice_request_pending, created_at, updated_at, status_changed_at';
+  'my_voice_request_pending, their_voice_access, my_voice_access, my_voice_available, ' +
+  'created_at, updated_at, status_changed_at';
 
 const CALL_HISTORY_COLUMNS =
   'call_id, connection_id, call_type, status, direction, peer_name, peer_avatar_path, ' +
@@ -134,8 +161,16 @@ export async function grantVoiceAccess(connectionId: string): Promise<void> {
   if (error) throw rpcError(error);
 }
 
-export async function revokeVoiceAccess(connectionId: string): Promise<void> {
-  const { error } = await supabase.rpc('revoke_voice_access', { p_connection_id: connectionId });
+// Revoke one direction only. 'my_voice' stops sharing the caller's voice.
+// 'peer_voice' gives up the caller's access to the peer's voice.
+export async function revokeVoiceAccess(
+  connectionId: string,
+  direction: VoiceAccessDirection = 'my_voice'
+): Promise<void> {
+  const { error } = await supabase.rpc('revoke_voice_access', {
+    p_connection_id: connectionId,
+    p_direction: direction,
+  });
   if (error) throw rpcError(error);
 }
 
@@ -196,6 +231,45 @@ export async function getConnectionCallHistory(
     .limit(limit);
   if (error) throw rpcError(error);
   return (data ?? []) as unknown as CallHistoryItem[];
+}
+
+// Summaries for one connection. Only the signed-in user can read their own
+// summaries (RLS on call_summaries). Expired summaries are left out.
+export async function getConnectionCallSummaries(
+  connectionId: string,
+  limit = 30
+): Promise<CallSummaryItem[]> {
+  const history = await getConnectionCallHistory(connectionId, 100);
+  const ids = history.map((h) => h.call_id);
+  if (ids.length === 0) return [];
+
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('call_summaries')
+    .select('id, session_id, summary_text, topics, mood_detected, generated_at, created_at')
+    .in('session_id', ids)
+    .eq('status', 'generated')
+    .or(`retain_until.is.null,retain_until.gt.${nowIso}`)
+    .order('generated_at', { ascending: false })
+    .limit(limit);
+  if (error) throw rpcError(error);
+  return (data ?? []) as unknown as CallSummaryItem[];
+}
+
+// Report a person by connection. No internal user IDs leave the app.
+export async function reportConnection(
+  connectionId: string,
+  category: ReportCategory,
+  description?: string
+): Promise<string> {
+  const clean = description?.trim();
+  const { data, error } = await supabase.rpc('report_connection', {
+    p_connection_id: connectionId,
+    p_category: category,
+    p_description: clean ? clean : null,
+  });
+  if (error) throw rpcError(error);
+  return data as string;
 }
 
 export async function getMyPlan(): Promise<PlanId> {
