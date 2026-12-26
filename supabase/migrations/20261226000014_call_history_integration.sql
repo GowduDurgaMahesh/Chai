@@ -339,6 +339,24 @@ BEGIN
       updated_at = now()
   WHERE id = NEW.user_id;
 
+  -- End affected calls FIRST so they keep safety_state='blocked'.
+  -- (If voice permissions are revoked first, the revoke trigger ends the
+  -- call with end_reason='permission_revoked' and safety_state stays 'none'.)
+  UPDATE public.call_sessions
+  SET status = 'failed',
+      ended_at = now(),
+      end_reason = 'account_blocked',
+      safety_state = 'blocked',
+      duration_seconds = GREATEST(
+        0,
+        floor(extract(epoch FROM (now() - COALESCE(connected_at, initiated_at))))::integer
+      )
+  WHERE ended_at IS NULL
+    AND (
+      voice_owner_id = NEW.user_id
+      OR id IN (SELECT session_id FROM public.call_participants WHERE user_id = NEW.user_id)
+    );
+
   UPDATE public.voice_permissions
   SET status = 'revoked',
       revoked_at = now(),
@@ -361,21 +379,6 @@ BEGIN
   WHERE owner_id = NEW.user_id
     AND is_used = false
     AND revoked_at IS NULL;
-
-  UPDATE public.call_sessions
-  SET status = 'failed',
-      ended_at = now(),
-      end_reason = 'account_blocked',
-      safety_state = 'blocked',
-      duration_seconds = GREATEST(
-        0,
-        floor(extract(epoch FROM (now() - COALESCE(connected_at, initiated_at))))::integer
-      )
-  WHERE ended_at IS NULL
-    AND (
-      voice_owner_id = NEW.user_id
-      OR id IN (SELECT session_id FROM public.call_participants WHERE user_id = NEW.user_id)
-    );
 
   INSERT INTO public.user_blocks (blocker_id, blocked_id, block_type, reason)
   SELECT
