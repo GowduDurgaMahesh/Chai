@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { BACKEND_URL } from '../config/env';
+import { supabase } from './supabase';
 
 const BASE_URL = BACKEND_URL;
 
@@ -9,26 +10,46 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    const err = new Error('NOT_AUTHENTICATED') as Error & { code?: string };
+    err.code = 'NOT_AUTHENTICATED';
+    throw err;
+  }
+  return { Authorization: `Bearer ${session.access_token}` };
+}
+
 export interface Message {
   role: 'user' | 'assistant';
   content: string;
 }
 
+// The backend checks the login token and the active call session before it
+// speaks. The call id comes from start_connection_call on the server.
 export async function respondWithVoice(payload: {
   messages: Message[];
   systemPrompt: string;
   voice: string;
+  callId: string;
   cacheKey?: string;
 }): Promise<{ reply: string; audio: string }> {
-  const response = await api.post('/respond', payload);
+  const headers = await authHeaders();
+  const response = await api.post('/respond', payload, { headers });
   return response.data;
 }
 
 export async function transcribeAudio(
   audioBase64: string,
-  callType: string = 'talk'
+  callType: string,
+  callId: string
 ): Promise<{ text: string }> {
-  const response = await api.post('/transcribe', { audioBase64, callType });
+  const headers = await authHeaders();
+  const response = await api.post(
+    '/transcribe',
+    { audioBase64, callType, callId },
+    { headers }
+  );
   return response.data;
 }
 
@@ -46,7 +67,12 @@ export async function getLimitMessage(
   plan: string,
   limitType: string
 ): Promise<{ message: string; audio: string }> {
-  const response = await api.post('/limit-message', { voice, plan, limitType });
+  const headers = await authHeaders();
+  const response = await api.post(
+    '/limit-message',
+    { voice, plan, limitType },
+    { headers }
+  );
   return response.data;
 }
 

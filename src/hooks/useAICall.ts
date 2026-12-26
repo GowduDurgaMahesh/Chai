@@ -167,6 +167,7 @@ export function useAICall(params: {
         messages: currentMessages,
         systemPrompt: systemPromptRef.current,
         voice: persona.voice,
+        callId,
       });
       const reply = response.reply;
       const audio = response.audio;
@@ -193,7 +194,7 @@ export function useAICall(params: {
         error: 'Connection lost. Please try again.',
       }));
     }
-  }, [persona.voice, playBase64Audio]);
+  }, [persona.voice, playBase64Audio, callId]);
 
   // Auto trigger AI in listen mode
   useEffect(() => {
@@ -290,7 +291,7 @@ export function useAICall(params: {
     }
 
     try {
-      const { text } = await transcribeAudio(audioBase64, callType);
+      const { text } = await transcribeAudio(audioBase64, callType, callId);
       if (!text.trim()) {
         setCallState((prev) => ({ ...prev, phase: 'user_turn' }));
         return;
@@ -309,7 +310,7 @@ export function useAICall(params: {
     } catch {
       setCallState((prev) => ({ ...prev, phase: 'user_turn' }));
     }
-  }, [callState.phase, stopRecording, triggerAITurn, callType]);
+  }, [callState.phase, stopRecording, triggerAITurn, callType, callId]);
 
   return {
     callState,

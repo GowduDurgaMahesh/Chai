@@ -596,9 +596,47 @@ app.post('/voice/speak', requireAuth, voiceLimiter, async (req, res) => {
   }
 });
 
+// ─── CALL AUTHORIZATION ───────────────────────────────────────────────────────
+// Every AI call turn must belong to an active connection call session that
+// the database approved. The database re-checks the connection, block state,
+// voice availability, permission direction, plan and limits on each turn.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function rpcErrorCode(error) {
+  const raw = String(error?.message || '');
+  const match = raw.match(/[A-Z][A-Z_]{3,}/);
+  return match ? match[0] : 'CALL_NOT_AUTHORIZED';
+}
+
+async function authorizeCallTurn(req, res, callId) {
+  if (!UUID_RE.test(String(callId || ''))) {
+    res.status(400).json({ error: 'CALL_REQUIRED', message: 'An active call is required.' });
+    return null;
+  }
+  const { data, error } = await supabaseAdmin.rpc('authorize_connection_call', {
+    p_call_id: callId,
+    p_user_id: req.user.id,
+  });
+  if (error || !data) {
+    const code = rpcErrorCode(error);
+    res.status(403).json({ error: code, message: 'This call is not allowed.' });
+    return null;
+  }
+  return data;
+}
+
+// Voice comes from the fixed persona list only. A client cannot pick another
+// person's voice or a raw provider voice id.
+function resolveBuiltInVoice(voice) {
+  if (typeof voice === 'string' && Object.prototype.hasOwnProperty.call(DEFAULT_VOICES, voice)) {
+    return voice;
+  }
+  return 'nova';
+}
+
 // ─── RESPOND (Gemini AI + ElevenLabs TTS) ────────────────────────────────────
-app.post('/respond', aiLimiter, async (req, res) => {
-  const { messages, systemPrompt, voice = 'nova', cacheKey, voiceId } = req.body;
+app.post('/respond', requireAuth, aiLimiter, async (req, res) => {
+  const { messages, systemPrompt, voice = 'nova', cacheKey, callId } = req.body || {};
 
   if (!messages || !systemPrompt) {
     return res.status(400).json({ error: 'messages and systemPrompt required' });
@@ -611,7 +649,10 @@ app.post('/respond', aiLimiter, async (req, res) => {
   }
 
   try {
-    const resolvedVoiceId = voiceId || DEFAULT_VOICES[voice] || DEFAULT_VOICES['nova'];
+    const allowedOwnerId = await authorizeCallTurn(req, res, callId);
+    if (!allowedOwnerId) return;
+
+    const resolvedVoiceId = DEFAULT_VOICES[resolveBuiltInVoice(voice)];
 
     if (messages.length === 0 && cacheKey) {
       const cached = await getCachedGreeting(resolvedVoiceId, systemPrompt, cacheKey);
@@ -648,12 +689,15 @@ app.post('/respond', aiLimiter, async (req, res) => {
 });
 
 // ─── TRANSCRIBE (Gemini) ──────────────────────────────────────────────────────
-app.post('/transcribe', aiLimiter, async (req, res) => {
-  const { audioBase64, callType } = req.body;
+app.post('/transcribe', requireAuth, aiLimiter, async (req, res) => {
+  const { audioBase64, callType, callId } = req.body || {};
   if (!audioBase64) return res.status(400).json({ error: 'audioBase64 required' });
-  if (callType === 'listen') return res.json({ text: '' });
 
   try {
+    const allowedOwnerId = await authorizeCallTurn(req, res, callId);
+    if (!allowedOwnerId) return;
+    if (callType === 'listen') return res.json({ text: '' });
+
     const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
     const result = await model.generateContent([
       { text: 'Transcribe this audio exactly as spoken. Return only the transcription text, nothing else.' },
@@ -668,8 +712,8 @@ app.post('/transcribe', aiLimiter, async (req, res) => {
 });
 
 // ─── LIMIT MESSAGE ────────────────────────────────────────────────────────────
-app.post('/limit-message', async (req, res) => {
-  const { voice = 'nova', plan = 'free', limitType = 'time', voiceId } = req.body;
+app.post('/limit-message', requireAuth, async (req, res) => {
+  const { voice = 'nova', plan = 'free', limitType = 'time' } = req.body || {};
 
   const messages = {
     calls: {
@@ -684,7 +728,7 @@ app.post('/limit-message', async (req, res) => {
   };
 
   const messageText = messages[limitType]?.[plan] || messages.time.free;
-  const resolvedVoiceId = voiceId || DEFAULT_VOICES[voice] || DEFAULT_VOICES['nova'];
+  const resolvedVoiceId = DEFAULT_VOICES[resolveBuiltInVoice(voice)];
 
   try {
     const audio = await generateSpeech(messageText, resolvedVoiceId);

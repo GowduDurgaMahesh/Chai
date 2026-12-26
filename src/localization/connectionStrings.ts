@@ -94,6 +94,7 @@ export interface ConnectionStrings {
   callErrorNotActive: string;
   callErrorAlreadyActive: string;
   callErrorVoiceUnavailable: string;
+  callErrorBlocked: string;
   callErrorGeneric: string;
 
   // Calls
@@ -264,6 +265,7 @@ const en: ConnectionStrings = {
   callErrorNotActive: 'This connection is not active.',
   callErrorAlreadyActive: 'You already have an active call.',
   callErrorVoiceUnavailable: 'Their voice is not available right now.',
+  callErrorBlocked: 'You cannot call this person right now.',
   callErrorGeneric: 'Could not start the call. Try again.',
 
   callAgain: 'Call Again',
@@ -442,6 +444,7 @@ const hi: ConnectionStrings = {
   callErrorNotActive: 'यह कनेक्शन सक्रिय नहीं है।',
   callErrorAlreadyActive: 'आपकी पहले से एक कॉल चल रही है।',
   callErrorVoiceUnavailable: 'उनकी आवाज़ अभी उपलब्ध नहीं है।',
+  callErrorBlocked: 'आप इस व्यक्ति को अभी कॉल नहीं कर सकते।',
   callErrorGeneric: 'कॉल शुरू नहीं हो सकी। फिर कोशिश करें।',
   callAgain: 'फिर कॉल करें',
   viewProfile: 'कनेक्शन प्रोफ़ाइल देखें',
@@ -537,8 +540,10 @@ export function callErrorMessage(code: string | undefined, c: ConnectionStrings)
   switch (code) {
     case 'PLAN_REQUIRED':
     case 'CONNECTION_LIMIT_REACHED':
+    case 'DAILY_LIMIT_REACHED':
       return c.callErrorPlan;
     case 'VOICE_ACCESS_DENIED':
+    case 'PERMISSION_NOT_FOUND':
       return c.callErrorVoiceDenied;
     case 'CONNECTION_NOT_ACTIVE':
     case 'CONNECTION_NOT_FOUND':
@@ -546,8 +551,13 @@ export function callErrorMessage(code: string | undefined, c: ConnectionStrings)
     case 'CALL_ALREADY_ACTIVE':
       return c.callErrorAlreadyActive;
     case 'VOICE_UNAVAILABLE':
+    case 'VOICE_DISABLED':
       return c.callErrorVoiceUnavailable;
-    case 'PERMISSION_NOT_FOUND':
+    case 'USER_BLOCKED':
+    case 'SAFETY_RESTRICTED':
+    case 'ACCOUNT_UNAVAILABLE':
+    case 'NOT_CONNECTION_PARTY':
+      return c.callErrorBlocked;
     case 'INVALID_DIRECTION':
       return c.actionFailed;
     default:
