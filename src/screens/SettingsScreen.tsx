@@ -10,6 +10,7 @@ import { supabase, signOut } from '../services/supabase';
 import { getMyProfile } from '../services/profile';
 import { useStrings, useLang, LANGUAGE_NAMES, LangCode } from '../localization/LocalizationContext';
 import { useProfileStrings } from '../localization/profileStrings';
+import { useSafetyStrings } from '../localization/safetyStrings';
 import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
@@ -33,6 +34,7 @@ export default function SettingsScreen() {
   const T = useTheme();
   const t = useStrings();
   const p = useProfileStrings();
+  const s = useSafetyStrings();
   const { lang, setLang } = useLang();
 
   const [userName, setUserName] = useState('');
@@ -358,6 +360,12 @@ export default function SettingsScreen() {
         {/* Legal */}
         <View style={[S.section, { backgroundColor: T.navBg }]}>
           <Text style={[S.sectionLabel, { color: T.textMuted }]}>{t.legalSection}</Text>
+          <SettingRow
+            icon={ICONS.shield}
+            label={s.safetyAlertsTitle}
+            sub={s.settingsSub}
+            onPress={() => navigation.navigate('SafetyAlerts')}
+          />
           <SettingRow
             icon={ICONS.document}
             label={t.termsOfService}

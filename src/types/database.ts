@@ -154,10 +154,13 @@ export interface CallSummary {
   created_at: string;
 }
 
+export type SafetyAlertState = 'issued' | 'appealed' | 'upheld' | 'overturned';
+
+// User-facing fields only (my_safety_alerts view). No moderation data.
 export interface SafetyAlertSafe {
   id: string;
   alert_number: 1 | 2 | 3;
-  trigger_type: string;
+  state: SafetyAlertState;
   appeal_allowed: boolean;
   appeal_status: 'none' | 'pending' | 'approved' | 'rejected';
   appealed_at: string | null;
@@ -165,6 +168,49 @@ export interface SafetyAlertSafe {
   resulted_in_block: boolean;
   created_at: string;
   resolved_at: string | null;
+  call_id: string | null;
+}
+
+// Generic notice both call participants see (call_safety_notices view).
+export interface CallSafetyNoticeRow {
+  call_id: string;
+  connection_id: string | null;
+  alerted_at: string;
+}
+
+// Moderation data. Service role only. The app never reads these fields.
+export type ModerationCategory =
+  | 'ai_abuse_attempt'
+  | 'threat'
+  | 'sexual_exploitation'
+  | 'illegal_activity'
+  | 'safety_bypass_attempt'
+  | 'harassment'
+  | 'voice_misuse'
+  | 'other_prohibited';
+
+export type NonProhibitedReason =
+  | 'ordinary_disagreement'
+  | 'rude_language'
+  | 'controversial_opinion'
+  | 'benign';
+
+export interface ModerationEvent {
+  id: string;
+  session_id: string;
+  reported_user_id: string;
+  source: 'automated_content' | 'user_report' | 'admin_review';
+  category: ModerationCategory;
+  classification: 'prohibited' | 'not_prohibited';
+  non_prohibited_reason: NonProhibitedReason | null;
+  confidence: number | null;
+  rationale: string | null;
+  evidence_ref: string | null;
+  review_status: 'pending' | 'confirmed' | 'dismissed' | 'not_actionable';
+  alert_id: string | null;
+  review_notes: string | null;
+  reviewed_at: string | null;
+  created_at: string;
 }
 
 export interface Block {

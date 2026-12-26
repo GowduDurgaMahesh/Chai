@@ -30,6 +30,7 @@ import ContactRingtoneScreen from '../screens/ContactRingtoneScreen';
 import CallEndedScreen       from '../screens/CallEndedScreen';
 import TermsScreen           from '../screens/TermsScreen';
 import PrivacyScreen         from '../screens/PrivacyScreen';
+import SafetyAlertsScreen    from '../screens/SafetyAlertsScreen';
 
 // ─── Route param types ────────────────────────────────────────────────────────
 export type RootStackParamList = {
@@ -53,6 +54,7 @@ export type RootStackParamList = {
   Ringtone:        undefined;
   Terms:           undefined;
   Privacy:         undefined;
+  SafetyAlerts:    undefined;
   ContactRingtone: { connectionId: string; contactName: string };
   Dialing: {
     personaKey:   PersonaKey;
@@ -84,6 +86,7 @@ export type RootStackParamList = {
     duration:     number;
     status:       'completed' | 'missed' | 'rejected' | 'failed' | 'cancelled';
     endedAt?:     string | null;
+    callId?:      string;
   };
 };
 
@@ -184,6 +187,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Ringtone"       component={RingtoneScreen} />
         <Stack.Screen name="Terms"          component={TermsScreen} />
         <Stack.Screen name="Privacy"        component={PrivacyScreen} />
+        <Stack.Screen name="SafetyAlerts"   component={SafetyAlertsScreen} />
 
         {/* ── Calling — gesture disabled to prevent accidental swipe ── */}
         <Stack.Screen

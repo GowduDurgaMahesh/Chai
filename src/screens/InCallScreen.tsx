@@ -115,7 +115,7 @@ export default function InCallScreen() {
     const record = await endCall();
     navigation.replace('CallEnded', {
       personaKey, situation, moodKey, callType,
-      connectionId, contactName, plan,
+      connectionId, callId, contactName, plan,
       duration: record?.duration_seconds ?? elapsedRef.current,
       status: record?.status ?? 'completed',
       endedAt: record?.ended_at ?? null,
@@ -167,7 +167,7 @@ export default function InCallScreen() {
     const record = await endCall();
     navigation.replace('CallEnded', {
       personaKey, situation, moodKey, callType,
-      connectionId, contactName, plan,
+      connectionId, callId, contactName, plan,
       duration: record?.duration_seconds ?? elapsedRef.current,
       status: record?.status ?? 'completed',
       endedAt: record?.ended_at ?? null,

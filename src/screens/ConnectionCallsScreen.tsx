@@ -9,6 +9,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { getConnectionCallHistory, CallHistoryItem } from '../services/connections';
+import { getConnectionSafetyNotices } from '../services/safety';
+import { useSafetyStrings } from '../localization/safetyStrings';
 import { useStrings } from '../localization/LocalizationContext';
 import {
   useConnectionStrings, callStatusLabel, isUnansweredCallStatus,
@@ -37,8 +39,10 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
   const T = useTheme();
   const t = useStrings();
   const c = useConnectionStrings();
+  const s = useSafetyStrings();
 
   const [rows, setRows] = useState<CallHistoryItem[]>([]);
+  const [notices, setNotices] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -49,6 +53,12 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
     try {
       const data = await getConnectionCallHistory(connectionId, 50);
       setRows(data);
+      try {
+        const noticeMap = await getConnectionSafetyNotices(connectionId);
+        setNotices(Object.fromEntries(Object.keys(noticeMap).map(k => [k, true])));
+      } catch {
+        setNotices({});
+      }
       setError('');
     } catch (err: any) {
       setError(err?.message || c.requestFailed);
@@ -159,6 +169,7 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
                 item.safety_state === 'blocked' ? c.callSafetyBlocked
                   : item.safety_state === 'flagged' ? c.callSafetyFlagged
                     : '';
+              const hasNotice = !!notices[item.call_id];
               const seconds = item.duration_seconds ?? 0;
               const showDuration = item.status === 'completed' || seconds > 0;
               const isLast = index === rows.length - 1;
@@ -177,6 +188,14 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
                     {safety ? (
                       <View style={[S.safetyBadge, { backgroundColor: T.endRed + '14' }]}>
                         <Text style={[S.safetyBadgeText, { color: T.endRed }]}>{safety}</Text>
+                      </View>
+                    ) : null}
+                    {hasNotice ? (
+                      <View style={[S.noticeBox, { backgroundColor: T.endRed + '10', borderColor: T.endRed + '30' }]}>
+                        <Icon name={ICONS.shield} size={12} color={T.endRed} />
+                        <Text style={[S.noticeText, { color: T.textPrimary }]} numberOfLines={3}>
+                          {s.alertTitle}: {s.alertBody}
+                        </Text>
                       </View>
                     ) : null}
                   </View>
@@ -276,6 +295,12 @@ const S = StyleSheet.create({
     borderRadius: RADIUS.pill, paddingHorizontal: rs(6), paddingVertical: rs(2),
   },
   safetyBadgeText: { fontSize: FONT.xs, fontWeight: '600' },
+  noticeBox: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: rs(4),
+    marginTop: rs(6), borderRadius: RADIUS.sm, borderWidth: 1,
+    paddingHorizontal: rs(6), paddingVertical: rs(5),
+  },
+  noticeText: { flex: 1, fontSize: FONT.xs, lineHeight: rs(16), fontWeight: '500' },
 
   stateWrap: {
     flex: 1, alignItems: 'center', justifyContent: 'center',

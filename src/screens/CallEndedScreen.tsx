@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,8 @@ import {
   rs,
 } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
+import SafetyNoticeCard from '../components/SafetyNoticeCard';
+import { getCallSafetyNotice } from '../services/safety';
 
 type CallEndedRoute = RouteProp<
   RootStackParamList,
@@ -64,6 +66,7 @@ export default function CallEndedScreen() {
     callType,
     contactName,
     connectionId,
+    callId,
     moodKey,
     situation,
     plan,
@@ -75,6 +78,8 @@ export default function CallEndedScreen() {
   const persona = PERSONAS[personaKey];
 
   const T = useTheme();
+
+  const [hasSafetyNotice, setHasSafetyNotice] = useState(false);
 
   const avatarColor = getAvatarColor(
     contactName || persona.name
@@ -109,6 +114,15 @@ export default function CallEndedScreen() {
       }),
     ]).start();
   }, []);
+
+  useEffect(() => {
+    if (!callId) return;
+    let active = true;
+    getCallSafetyNotice(callId)
+      .then(notice => { if (active) setHasSafetyNotice(!!notice); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [callId]);
 
   const isUnanswered =
     status === 'missed' || status === 'rejected' ||
@@ -397,6 +411,9 @@ export default function CallEndedScreen() {
             </Text>
           </View>
         </View>
+
+        {/* ── Safety notice (both participants) ── */}
+        {hasSafetyNotice ? <SafetyNoticeCard /> : null}
 
         {/* ── Actions ── */}
         <View style={S.actionsSection}>
