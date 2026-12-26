@@ -55,12 +55,24 @@ export interface CallSummaryItem {
   created_at: string;
 }
 
+export type CallHistoryStatus =
+  | 'initiated'
+  | 'connecting'
+  | 'active'
+  | 'completed'
+  | 'missed'
+  | 'rejected'
+  | 'failed'
+  | 'cancelled';
+
 export interface CallHistoryItem {
   call_id: string;
   connection_id: string | null;
   call_type: 'connection_voice' | 'ai_extension' | 'listen_mode';
-  status: 'initiated' | 'connecting' | 'active' | 'completed' | 'missed' | 'cancelled' | 'failed';
+  status: CallHistoryStatus;
   direction: 'incoming' | 'outgoing';
+  participant_role: 'caller' | 'receiver' | 'ai_only';
+  join_status: 'pending' | 'joined' | 'missed' | 'declined';
   peer_name: string | null;
   peer_avatar_path: string | null;
   initiated_at: string;
@@ -69,6 +81,11 @@ export interface CallHistoryItem {
   duration_seconds: number | null;
   end_reason: string | null;
   has_summary: boolean;
+  other_participant_role: 'caller' | 'receiver' | 'ai_only' | null;
+  participant_count: number;
+  voice_owner_is_me: boolean;
+  voice_owner_relationship: 'my_voice' | 'their_voice' | 'unknown';
+  safety_state: 'none' | 'blocked' | 'flagged';
 }
 
 const CONNECTION_COLUMNS =
@@ -79,8 +96,10 @@ const CONNECTION_COLUMNS =
   'created_at, updated_at, status_changed_at';
 
 const CALL_HISTORY_COLUMNS =
-  'call_id, connection_id, call_type, status, direction, peer_name, peer_avatar_path, ' +
-  'initiated_at, connected_at, ended_at, duration_seconds, end_reason, has_summary';
+  'call_id, connection_id, call_type, status, direction, participant_role, join_status, ' +
+  'peer_name, peer_avatar_path, initiated_at, connected_at, ended_at, duration_seconds, ' +
+  'end_reason, has_summary, other_participant_role, participant_count, voice_owner_is_me, ' +
+  'voice_owner_relationship, safety_state';
 
 // Turn a Postgres / PostgREST error into an error that carries the code
 // (for example VOICE_ACCESS_DENIED) so screens can show a local message.
@@ -207,6 +226,26 @@ export async function endConnectionCall(callId: string, reason = 'user_hangup'):
     p_reason: reason,
   });
   if (error) throw rpcError(error);
+}
+
+// Reject an incoming call. Only the receiver of the call can do this.
+export async function rejectConnectionCall(callId: string): Promise<void> {
+  const { error } = await supabase.rpc('reject_connection_call', {
+    p_call_id: callId,
+  });
+  if (error) throw rpcError(error);
+}
+
+// Read the saved row for one call after the server ends it. The view returns
+// only calls where the signed-in user is a participant.
+export async function getCallRecord(callId: string): Promise<CallHistoryItem | null> {
+  const { data, error } = await supabase
+    .from('call_history')
+    .select(CALL_HISTORY_COLUMNS)
+    .eq('call_id', callId)
+    .maybeSingle();
+  if (error) throw rpcError(error);
+  return (data as unknown as CallHistoryItem | null) ?? null;
 }
 
 export async function getCallHistory(limit = 50): Promise<CallHistoryItem[]> {

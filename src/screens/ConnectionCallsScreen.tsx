@@ -10,7 +10,9 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { getConnectionCallHistory, CallHistoryItem } from '../services/connections';
 import { useStrings } from '../localization/LocalizationContext';
-import { useConnectionStrings } from '../localization/connectionStrings';
+import {
+  useConnectionStrings, callStatusLabel, isUnansweredCallStatus,
+} from '../localization/connectionStrings';
 import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
@@ -141,15 +143,24 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
 
           <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
             {rows.map((item, index) => {
-              const bad = item.status === 'missed' || item.status === 'cancelled' || item.status === 'failed';
+              const bad = isUnansweredCallStatus(item.status);
               const iconColor = bad ? T.endRed : T.answerGreen;
               const iconBg = bad ? T.endRed + '15' : T.answerGreen + '15';
               const iconName = bad
                 ? ICONS.callMissed
                 : item.direction === 'incoming' ? ICONS.callIncoming : ICONS.callOutgoing;
-              const label = bad
-                ? t.missedCallLabel
-                : item.direction === 'incoming' ? c.incomingCall : c.outgoingCall;
+              const label = callStatusLabel(item.status, c);
+              const directionLabel = item.direction === 'incoming' ? c.incomingCall : c.outgoingCall;
+              const voiceOwner =
+                item.voice_owner_relationship === 'my_voice' ? c.callVoiceOwnerMe
+                  : item.voice_owner_relationship === 'their_voice' ? c.callVoiceOwnerThem
+                    : '';
+              const safety =
+                item.safety_state === 'blocked' ? c.callSafetyBlocked
+                  : item.safety_state === 'flagged' ? c.callSafetyFlagged
+                    : '';
+              const seconds = item.duration_seconds ?? 0;
+              const showDuration = item.status === 'completed' || seconds > 0;
               const isLast = index === rows.length - 1;
 
               const body = (
@@ -160,12 +171,18 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
                   <View style={S.rowInfo}>
                     <Text style={[S.rowTitle, { color: T.textPrimary }]} numberOfLines={1}>{label}</Text>
                     <Text style={[S.rowDate, { color: T.textMuted }]} numberOfLines={1}>
-                      {formatWhen(item.initiated_at)}
+                      {formatWhen(item.initiated_at)} · {directionLabel}
+                      {voiceOwner ? ` · ${voiceOwner}` : ''}
                     </Text>
+                    {safety ? (
+                      <View style={[S.safetyBadge, { backgroundColor: T.endRed + '14' }]}>
+                        <Text style={[S.safetyBadgeText, { color: T.endRed }]}>{safety}</Text>
+                      </View>
+                    ) : null}
                   </View>
                   <View style={S.rowRight}>
                     <Text style={[S.rowDuration, { color: T.textSecondary }]}>
-                      {bad ? '—' : formatDuration(item.duration_seconds ?? 0)}
+                      {showDuration ? formatDuration(seconds) : '—'}
                     </Text>
                     {item.has_summary ? (
                       <View style={[S.summaryBadge, { backgroundColor: T.blue + '16' }]}>
@@ -254,6 +271,11 @@ const S = StyleSheet.create({
     borderRadius: RADIUS.pill, paddingHorizontal: rs(6), paddingVertical: rs(2),
   },
   summaryBadgeText: { fontSize: FONT.xs, fontWeight: '600' },
+  safetyBadge: {
+    alignSelf: 'flex-start', marginTop: rs(4),
+    borderRadius: RADIUS.pill, paddingHorizontal: rs(6), paddingVertical: rs(2),
+  },
+  safetyBadgeText: { fontSize: FONT.xs, fontWeight: '600' },
 
   stateWrap: {
     flex: 1, alignItems: 'center', justifyContent: 'center',

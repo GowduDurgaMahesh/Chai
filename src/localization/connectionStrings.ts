@@ -177,6 +177,18 @@ export interface ConnectionStrings {
   callSummaryTopics: string;
   callSummaryMood: string;
   hasSummaryBadge: string;
+  callStatusInitiated: string;
+  callStatusConnecting: string;
+  callStatusActive: string;
+  callStatusCompleted: string;
+  callStatusMissed: string;
+  callStatusRejected: string;
+  callStatusFailed: string;
+  callStatusCancelled: string;
+  callVoiceOwnerMe: string;
+  callVoiceOwnerThem: string;
+  callSafetyBlocked: string;
+  callSafetyFlagged: string;
 }
 
 const en: ConnectionStrings = {
@@ -346,6 +358,18 @@ const en: ConnectionStrings = {
   callSummaryTopics: 'Topics',
   callSummaryMood: 'Mood',
   hasSummaryBadge: 'Summary',
+  callStatusInitiated: 'Calling',
+  callStatusConnecting: 'Connecting',
+  callStatusActive: 'Ongoing',
+  callStatusCompleted: 'Completed',
+  callStatusMissed: 'Missed call',
+  callStatusRejected: 'Call rejected',
+  callStatusFailed: 'Call failed',
+  callStatusCancelled: 'Call cancelled',
+  callVoiceOwnerMe: 'Your voice',
+  callVoiceOwnerThem: 'Their voice',
+  callSafetyBlocked: 'Blocked call',
+  callSafetyFlagged: 'Flagged call',
 };
 
 const hi: ConnectionStrings = {
@@ -513,6 +537,18 @@ const hi: ConnectionStrings = {
   callSummaryTopics: 'विषय',
   callSummaryMood: 'मूड',
   hasSummaryBadge: 'सारांश',
+  callStatusInitiated: 'कॉल हो रही है',
+  callStatusConnecting: 'कनेक्ट हो रही है',
+  callStatusActive: 'चल रही है',
+  callStatusCompleted: 'पूरी हुई',
+  callStatusMissed: 'छूटी कॉल',
+  callStatusRejected: 'कॉल अस्वीकार हुई',
+  callStatusFailed: 'कॉल विफल',
+  callStatusCancelled: 'कॉल रद्द हुई',
+  callVoiceOwnerMe: 'आपकी आवाज़',
+  callVoiceOwnerThem: 'उनकी आवाज़',
+  callSafetyBlocked: 'ब्लॉक की गई कॉल',
+  callSafetyFlagged: 'फ़्लैग की गई कॉल',
 };
 
 const T: Record<LangCode, ConnectionStrings> = {
@@ -533,6 +569,25 @@ const T: Record<LangCode, ConnectionStrings> = {
 export function useConnectionStrings(): ConnectionStrings {
   const { lang } = useLang();
   return T[lang] ?? T.en;
+}
+
+export function isUnansweredCallStatus(status: string): boolean {
+  return status === 'missed' || status === 'rejected' ||
+    status === 'failed' || status === 'cancelled';
+}
+
+export function callStatusLabel(status: string, c: ConnectionStrings): string {
+  switch (status) {
+    case 'initiated': return c.callStatusInitiated;
+    case 'connecting': return c.callStatusConnecting;
+    case 'active': return c.callStatusActive;
+    case 'completed': return c.callStatusCompleted;
+    case 'missed': return c.callStatusMissed;
+    case 'rejected': return c.callStatusRejected;
+    case 'failed': return c.callStatusFailed;
+    case 'cancelled': return c.callStatusCancelled;
+    default: return c.callStatusCompleted;
+  }
 }
 
 // Map an RPC error code to a local message.

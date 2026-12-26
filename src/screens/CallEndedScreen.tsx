@@ -69,6 +69,7 @@ export default function CallEndedScreen() {
     plan,
     duration,
     status,
+    endedAt,
   } = route.params;
 
   const persona = PERSONAS[personaKey];
@@ -109,10 +110,19 @@ export default function CallEndedScreen() {
     ]).start();
   }, []);
 
-  const isMissed = status === 'missed';
-  const isCancelled = status === 'cancelled';
+  const isUnanswered =
+    status === 'missed' || status === 'rejected' ||
+    status === 'failed' || status === 'cancelled';
 
-  const endTime = new Date();
+  const statusLabel =
+    status === 'missed' ? 'Missed Call'
+      : status === 'rejected' ? 'Call Rejected'
+        : status === 'failed' ? 'Call Failed'
+          : status === 'cancelled' ? 'Call Cancelled'
+            : 'Call Ended';
+
+  const endedDate = endedAt ? new Date(endedAt) : null;
+  const endTime = endedDate && !isNaN(endedDate.getTime()) ? formatTime(endedDate) : null;
 
   const handleCallAgain = () => {
     navigation.replace('Dialing', {
@@ -168,7 +178,7 @@ export default function CallEndedScreen() {
             style={[
               S.statusIconBox,
               {
-                backgroundColor: isMissed
+                backgroundColor: isUnanswered
                   ? T.endRed + '12'
                   : T.answerGreen + '12',
               },
@@ -176,13 +186,13 @@ export default function CallEndedScreen() {
           >
             <Icon
               name={
-                isMissed
+                isUnanswered
                   ? ICONS.callMissed
                   : ICONS.call
               }
               size={28}
               color={
-                isMissed
+                isUnanswered
                   ? T.endRed
                   : T.answerGreen
               }
@@ -193,17 +203,13 @@ export default function CallEndedScreen() {
             style={[
               S.statusLabel,
               {
-                color: isMissed
+                color: isUnanswered
                   ? T.endRed
                   : T.answerGreen,
               },
             ]}
           >
-            {isMissed
-              ? 'Missed Call'
-              : isCancelled
-                ? 'Call Cancelled'
-                : 'Call Ended'}
+            {statusLabel}
           </Text>
         </View>
 
@@ -309,9 +315,9 @@ export default function CallEndedScreen() {
                 },
               ]}
             >
-              {isMissed || duration === 0
-                ? '—'
-                : formatDuration(duration)}
+              {duration > 0
+                ? formatDuration(duration)
+                : '—'}
             </Text>
           </View>
 
@@ -387,7 +393,7 @@ export default function CallEndedScreen() {
                 },
               ]}
             >
-              {formatTime(endTime)}
+              {endTime ?? '—'}
             </Text>
           </View>
         </View>
@@ -645,6 +651,7 @@ const S = StyleSheet.create({
     height: TOUCH.lg,
 
     borderRadius: RADIUS.pill,
+
     borderWidth: 1.5,
   },
 

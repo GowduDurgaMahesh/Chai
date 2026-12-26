@@ -82,7 +82,8 @@ export type RootStackParamList = {
     contactName?: string;
     plan?:        string;
     duration:     number;
-    status:       'completed' | 'missed' | 'cancelled';
+    status:       'completed' | 'missed' | 'rejected' | 'failed' | 'cancelled';
+    endedAt?:     string | null;
   };
 };
 

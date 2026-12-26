@@ -20,7 +20,9 @@ import { useTheme, getAvatarColor } from '../constants/theme';
 import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { useStrings } from '../localization/LocalizationContext';
-import { useConnectionStrings, connectionActionError } from '../localization/connectionStrings';
+import {
+  useConnectionStrings, connectionActionError, callStatusLabel, isUnansweredCallStatus,
+} from '../localization/connectionStrings';
 
 type ContactDetailsNav   = NativeStackNavigationProp<RootStackParamList, 'ContactDetails'>;
 type ContactDetailsRoute = RouteProp<RootStackParamList, 'ContactDetails'>;
@@ -495,10 +497,14 @@ export default function ContactDetailsScreen() {
             </View>
           ) : (
             history.map((record, index) => {
-              const isMissed = record.status === 'missed' || record.status === 'cancelled' || record.status === 'failed';
-              const iconColor = isMissed ? T.endRed : T.answerGreen;
-              const iconBg = isMissed ? T.endRed + '15' : T.answerGreen + '15';
-              const iconName = isMissed ? ICONS.callMissed : ICONS.call;
+              const bad = isUnansweredCallStatus(record.status);
+              const iconColor = bad ? T.endRed : T.answerGreen;
+              const iconBg = bad ? T.endRed + '15' : T.answerGreen + '15';
+              const iconName = bad
+                ? ICONS.callMissed
+                : record.direction === 'incoming' ? ICONS.callIncoming : ICONS.callOutgoing;
+              const seconds = record.duration_seconds ?? 0;
+              const showDuration = record.status === 'completed' || seconds > 0;
               return (
                 <View
                   key={record.call_id}
@@ -513,14 +519,14 @@ export default function ContactDetailsScreen() {
                   </View>
                   <View style={S.historyInfo}>
                     <Text style={[S.historyType, { color: T.textPrimary }]}>
-                      {isMissed ? t.missedCallLabel : record.direction === 'incoming' ? c.incomingCall : c.outgoingCall}
+                      {callStatusLabel(record.status, c)}
                     </Text>
                     <Text style={[S.historyDate, { color: T.textMuted }]}>
-                      {formatDate(record.initiated_at)}
+                      {formatDate(record.initiated_at)} · {record.direction === 'incoming' ? c.incomingCall : c.outgoingCall}
                     </Text>
                   </View>
                   <Text style={[S.historyDuration, { color: T.textSecondary }]}>
-                    {isMissed ? '—' : formatDuration(record.duration_seconds ?? 0)}
+                    {showDuration ? formatDuration(seconds) : '—'}
                   </Text>
                 </View>
               );

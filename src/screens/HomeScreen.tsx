@@ -19,7 +19,9 @@ import { SHADOW } from '../constants/design';
 import { useFabMount } from '../utils/animations';
 import { SkeletonCallRow, SkeletonQuickDial, OfflineState, Icon, ICONS } from '../components/ui';
 import { useStrings } from '../localization/LocalizationContext';
-import { useConnectionStrings } from '../localization/connectionStrings';
+import {
+  useConnectionStrings, callStatusLabel, isUnansweredCallStatus,
+} from '../localization/connectionStrings';
 
 type HomeNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
@@ -43,6 +45,7 @@ interface CallRecord {
   initials:   string;
   color:      string;
   type:       'outgoing' | 'incoming' | 'missed';
+  status:     CallHistoryItem['status'];
   dur:        string;
   time:       string;
   group:      string;
@@ -74,7 +77,7 @@ function mapHistory(history: CallHistoryItem[]): CallRecord[] {
     const dur = secs > 0
       ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
       : '';
-    const bad = c.status === 'missed' || c.status === 'cancelled' || c.status === 'failed';
+    const bad = isUnansweredCallStatus(c.status);
     return {
       id: c.call_id,
       connectionId: c.connection_id,
@@ -82,6 +85,7 @@ function mapHistory(history: CallHistoryItem[]): CallRecord[] {
       initials,
       color: AVATAR_COLORS[i % AVATAR_COLORS.length],
       type: bad ? 'missed' : c.direction === 'incoming' ? 'incoming' : 'outgoing',
+      status: c.status,
       dur,
       time: callDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       group,
@@ -484,7 +488,7 @@ export default function HomeScreen() {
                             style={[S.callType, { color: isMissed ? T.endRed : T.textMuted }]}
                             numberOfLines={1}
                           >
-                            {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
+                            {callStatusLabel(item.status, c)}
                             {item.dur ? ` · ${item.dur}` : ''}
                           </Text>
                         </View>

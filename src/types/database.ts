@@ -6,7 +6,7 @@ export type PlanId = 'free' | 'pro' | 'premium';
 export type ConnectionStatus = 'pending' | 'active' | 'rejected' | 'cancelled' | 'revoked' | 'blocked';
 export type PermissionStatus = 'requested' | 'granted' | 'revoked';
 export type VoiceCloneStatus = 'none' | 'processing' | 'ready' | 'failed';
-export type CallStatus = 'initiated' | 'connecting' | 'active' | 'completed' | 'missed' | 'cancelled' | 'failed';
+export type CallStatus = 'initiated' | 'connecting' | 'active' | 'completed' | 'missed' | 'rejected' | 'cancelled' | 'failed';
 
 // ─── Tables ──────────────────────────────────────────────────────────────────
 
@@ -123,6 +123,7 @@ export interface CallSession {
   ended_at: string | null;
   duration_seconds: number | null;
   end_reason: string | null;
+  safety_state: 'none' | 'blocked' | 'flagged';
   backend_session_id: string | null;
   created_at: string;
 }
@@ -132,6 +133,7 @@ export interface CallParticipant {
   session_id: string;
   user_id: string;
   role: 'caller' | 'receiver' | 'ai_only';
+  direction: 'outgoing' | 'incoming' | null;
   join_status: 'pending' | 'joined' | 'missed' | 'declined';
   joined_at: string | null;
   left_at: string | null;
@@ -239,6 +241,11 @@ export interface CallHistoryRow {
   duration_seconds: number | null;
   end_reason: string | null;
   has_summary: boolean;
+  other_participant_role: CallParticipant['role'] | null;
+  participant_count: number;
+  voice_owner_is_me: boolean;
+  voice_owner_relationship: 'my_voice' | 'their_voice' | 'unknown';
+  safety_state: CallSession['safety_state'];
 }
 
 export interface MySafetyAlert extends SafetyAlertSafe {}
@@ -272,6 +279,7 @@ export interface RpcFunctions {
   };
   start_connection_call: { Args: { p_connection_id: string }; Returns: string };
   end_call: { Args: { p_call_id: string; p_reason?: string }; Returns: undefined };
+  reject_connection_call: { Args: { p_call_id: string }; Returns: undefined };
   block_connection: { Args: { p_connection_id: string; p_reason?: string | null }; Returns: undefined };
   unblock_connection: { Args: { p_connection_id: string }; Returns: undefined };
   report_connection: {

@@ -6,7 +6,7 @@ import {
 import { Message, respondWithVoice, transcribeAudio } from '../services/api';
 import { useAudioPlayer } from './useAudioPlayer';
 import { useVoiceRecorder } from './useVoiceRecorder';
-import { endConnectionCall, getConnectionCallContext, CALL_LIMITS } from '../services/connections';
+import { endConnectionCall, getCallRecord, getConnectionCallContext, CALL_LIMITS, CallHistoryItem } from '../services/connections';
 
 export type CallPhase =
   | 'idle'
@@ -243,7 +243,7 @@ export function useAICall(params: {
   }, [promptReady, beginCall]);
 
   // ─── End call ─────────────────────────────────────────────────────────────
-  const endCall = useCallback(async () => {
+  const endCall = useCallback(async (): Promise<CallHistoryItem | null> => {
     stopTimer();
     await stopAudio();
 
@@ -256,7 +256,17 @@ export function useAICall(params: {
       }
     }
 
+    let record: CallHistoryItem | null = null;
+    if (callId) {
+      try {
+        record = await getCallRecord(callId);
+      } catch (err) {
+        console.log('[useAICall] Could not load call record:', err);
+      }
+    }
+
     setCallState((prev) => ({ ...prev, phase: 'ended' }));
+    return record;
   }, [stopTimer, stopAudio, callId]);
 
   useEffect(() => {

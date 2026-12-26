@@ -112,12 +112,13 @@ export default function InCallScreen() {
   const finishCall = useCallback(async () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    await endCall();
+    const record = await endCall();
     navigation.replace('CallEnded', {
       personaKey, situation, moodKey, callType,
       connectionId, contactName, plan,
-      duration: elapsedRef.current,
-      status: 'completed',
+      duration: record?.duration_seconds ?? elapsedRef.current,
+      status: record?.status ?? 'completed',
+      endedAt: record?.ended_at ?? null,
     });
   }, [endCall, navigation, personaKey, situation, moodKey, callType, connectionId, contactName, plan]);
 
@@ -163,12 +164,13 @@ export default function InCallScreen() {
   const handleEndCall = useCallback(async () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    await endCall();
+    const record = await endCall();
     navigation.replace('CallEnded', {
       personaKey, situation, moodKey, callType,
       connectionId, contactName, plan,
-      duration: elapsedRef.current,
-      status: 'completed',
+      duration: record?.duration_seconds ?? elapsedRef.current,
+      status: record?.status ?? 'completed',
+      endedAt: record?.ended_at ?? null,
     });
   }, [endCall, navigation, personaKey, situation, moodKey, callType, connectionId, contactName, plan]);
 
