@@ -146,6 +146,7 @@ export interface CallSummary {
   user_id: string;
   summary_text: string | null;
   topics: string[] | null;
+  topic_details: Record<string, string> | null;
   mood_detected: string | null;
   retention_days: 30 | 60 | null; // null = keep until user deletes
   retain_until: string | null;

@@ -50,6 +50,7 @@ export interface CallSummaryItem {
   session_id: string;
   summary_text: string | null;
   topics: string[] | null;
+  topic_details: Record<string, string> | null;
   mood_detected: string | null;
   generated_at: string | null;
   created_at: string;
@@ -285,7 +286,7 @@ export async function getConnectionCallSummaries(
   const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from('call_summaries')
-    .select('id, session_id, summary_text, topics, mood_detected, generated_at, created_at')
+    .select('id, session_id, summary_text, topics, topic_details, mood_detected, generated_at, created_at')
     .in('session_id', ids)
     .eq('status', 'generated')
     .or(`retain_until.is.null,retain_until.gt.${nowIso}`)
@@ -293,6 +294,46 @@ export async function getConnectionCallSummaries(
     .limit(limit);
   if (error) throw rpcError(error);
   return (data ?? []) as unknown as CallSummaryItem[];
+}
+
+// Delete one of the signed-in user's summaries.
+export async function deleteCallSummary(summaryId: string): Promise<void> {
+  const { error } = await supabase
+    .from('call_summaries')
+    .delete()
+    .eq('id', summaryId);
+  if (error) throw rpcError(error);
+}
+
+// Read the signed-in user's summary retention preference.
+export async function getSummaryRetention(): Promise<30 | 60 | null> {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return 30;
+    const { data, error } = await supabase
+      .from('user_settings')
+      .select('summary_retention_days')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (error || !data) return 30;
+    const v = data.summary_retention_days;
+    return v === 30 || v === 60 ? v : null;
+  } catch {
+    return 30;
+  }
+}
+
+// Save the signed-in user's summary retention preference.
+export async function setSummaryRetention(days: 30 | 60 | null): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('NOT_AUTHENTICATED');
+  const { error } = await supabase
+    .from('user_settings')
+    .upsert(
+      { user_id: user.id, summary_retention_days: days },
+      { onConflict: 'user_id' }
+    );
+  if (error) throw rpcError(error);
 }
 
 // Report a person by connection. No internal user IDs leave the app.

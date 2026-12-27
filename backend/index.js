@@ -711,6 +711,148 @@ app.post('/transcribe', requireAuth, aiLimiter, async (req, res) => {
   }
 });
 
+// ─── CALL SUMMARY (AI, per participant) ──────────────────────────────────────
+// Generates a concise, topic-based summary from the real call transcript.
+// The transcript is used only to build the summary; it is not stored. Each
+// participant gets their own private row (user_id from the login token).
+app.post('/calls/summarize', requireAuth, aiLimiter, async (req, res) => {
+  try {
+    const callId = typeof req.body?.callId === 'string' ? req.body.callId : '';
+    const messages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(callId)) {
+      return res.status(400).json({ error: 'CALL_REQUIRED', message: 'A valid call is required.' });
+    }
+    if (messages.length === 0) {
+      return res.status(400).json({ error: 'NO_TRANSCRIPT', message: 'Nothing to summarize.' });
+    }
+
+    // Verify the caller is a participant of this call session.
+    const { data: part, error: partErr } = await supabaseAdmin
+      .from('call_participants')
+      .select('session_id')
+      .eq('session_id', callId)
+      .eq('user_id', req.user.id)
+      .maybeSingle();
+    if (partErr) throw partErr;
+    if (!part) {
+      return res.status(403).json({ error: 'NOT_CALL_PARTICIPANT', message: 'You are not part of this call.' });
+    }
+
+    // This participant already has a summary for this call. Return it.
+    const summaryCols = 'id, summary_text, topics, topic_details, mood_detected';
+    const { data: existing, error: existingErr } = await supabaseAdmin
+      .from('call_summaries')
+      .select(summaryCols)
+      .eq('session_id', callId)
+      .eq('user_id', req.user.id)
+      .eq('status', 'generated')
+      .maybeSingle();
+    if (existingErr) throw existingErr;
+    if (existing) return res.json(existing);
+
+    // Retention comes from the server-side user setting only:
+    // 30 days, 60 days, or keep until deleted (null).
+    const { data: settings, error: settingsErr } = await supabaseAdmin
+      .from('user_settings')
+      .select('summary_retention_days')
+      .eq('user_id', req.user.id)
+      .maybeSingle();
+    if (settingsErr) throw settingsErr;
+    const setting = settings?.summary_retention_days;
+    const retentionDays = setting === 30 || setting === 60 ? setting : (settings ? null : 30);
+    let retainUntil = null;
+    if (retentionDays === 30 || retentionDays === 60) {
+      const d = new Date();
+      d.setDate(d.getDate() + retentionDays);
+      retainUntil = d.toISOString();
+    }
+
+    // Build a compact transcript. Never store it.
+    const transcript = messages
+      .map(m => `${m.role === 'assistant' ? 'AI' : 'User'}: ${String(m.content || '').slice(0, 2000)}`)
+      .join('\n')
+      .slice(0, 12000);
+
+    const prompt = [
+      'Summarize this phone call transcript into concise, topic-based notes.',
+      'Group related points under short topic headings.',
+      'Format the summary as: for each topic, a heading line, then 2 to 4 bullet lines starting with "- ".',
+      'Do not include the full transcript. Keep it short and factual.',
+      'Return ONLY valid JSON with these keys:',
+      '  summary: string (the formatted notes),',
+      '  topics: array of topic heading strings,',
+      '  topic_details: object mapping some topic headings to a short extra sentence of detail (only where helpful),',
+      '  mood: a single word describing the call mood.',
+      '',
+      'Transcript:',
+      transcript,
+    ].join('\n');
+
+    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    const result = await model.generateContent(prompt);
+    const raw = result.response.text().trim();
+
+    let parsed = null;
+    try {
+      const match = raw.match(/\{[\s\S]*\}/);
+      parsed = match ? JSON.parse(match[0]) : null;
+    } catch {
+      parsed = null;
+    }
+    if (!parsed || typeof parsed.summary !== 'string' || !parsed.summary.trim()) {
+      return res.status(502).json({ error: 'SUMMARY_FAILED', message: 'Could not generate a summary.' });
+    }
+
+    const topics = Array.isArray(parsed.topics)
+      ? Array.from(new Set(
+          parsed.topics
+            .map(t => String(t).trim().slice(0, 80))
+            .filter(Boolean)
+        )).slice(0, 12)
+      : [];
+    // Keep only short text details for topics that are in the topic list.
+    // Never accept transcript-sized text.
+    let topicDetails = null;
+    if (parsed.topic_details && typeof parsed.topic_details === 'object' && !Array.isArray(parsed.topic_details)) {
+      const clean = {};
+      for (const topic of topics) {
+        const raw = parsed.topic_details[topic];
+        if (typeof raw !== 'string') continue;
+        const detail = raw.trim().slice(0, 400);
+        if (detail) clean[topic] = detail;
+      }
+      if (Object.keys(clean).length > 0) topicDetails = clean;
+    }
+    const mood = typeof parsed.mood === 'string' ? parsed.mood.slice(0, 40) : null;
+
+    const { data: saved, error: saveErr } = await supabaseAdmin
+      .from('call_summaries')
+      .insert({
+        session_id: callId,
+        user_id: req.user.id,
+        summary_text: String(parsed.summary).slice(0, 4000),
+        topics: topics.length ? topics : null,
+        topic_details: topicDetails,
+        mood_detected: mood,
+        retention_days: retentionDays,
+        retain_until: retainUntil,
+        status: 'generated',
+        generated_at: new Date().toISOString(),
+      })
+      .select(summaryCols)
+      .single();
+
+    if (saveErr) throw saveErr;
+
+    // Remove expired summaries when new ones are made. Best effort only.
+    supabaseAdmin.rpc('purge_expired_call_summaries').then(() => {}, () => {});
+    res.json(saved);
+  } catch (err) {
+    console.error('[/calls/summarize]', err.message);
+    res.status(500).json({ error: 'SUMMARY_FAILED', message: 'Could not generate a summary.' });
+  }
+});
+
 // ─── LIMIT MESSAGE ────────────────────────────────────────────────────────────
 app.post('/limit-message', requireAuth, async (req, res) => {
   const { voice = 'nova', plan = 'free', limitType = 'time' } = req.body || {};

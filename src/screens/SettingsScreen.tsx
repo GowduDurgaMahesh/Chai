@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
 import { supabase, signOut } from '../services/supabase';
 import { getMyProfile } from '../services/profile';
+import { getSummaryRetention, setSummaryRetention } from '../services/connections';
 import { useStrings, useLang, LANGUAGE_NAMES, LangCode } from '../localization/LocalizationContext';
 import { useProfileStrings } from '../localization/profileStrings';
 import { useSafetyStrings } from '../localization/safetyStrings';
@@ -29,6 +30,12 @@ const APP_LANGUAGE_CODES: LangCode[] = [
   'en', 'hi', 'te', 'ta', 'kn', 'ml', 'zh', 'ko', 'ja', 'fr', 'es', 'de',
 ];
 
+const RETENTION_OPTIONS: { value: 30 | 60 | null; label: string }[] = [
+  { value: 30, label: '30 days' },
+  { value: 60, label: '60 days' },
+  { value: null, label: 'Keep until deleted' },
+];
+
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
@@ -42,6 +49,8 @@ export default function SettingsScreen() {
   const [callLanguage, setCallLanguage] = useState('en');
   const [showAppLangModal, setShowAppLangModal] = useState(false);
   const [showCallLangModal, setShowCallLangModal] = useState(false);
+  const [summaryRetention, setSummaryRetentionState] = useState<30 | 60 | null>(30);
+  const [showRetentionModal, setShowRetentionModal] = useState(false);
 
   useEffect(() => { loadUserData(); }, []);
 
@@ -59,6 +68,10 @@ export default function SettingsScreen() {
       } else if (user) {
         setUserName(user.user_metadata?.full_name || t.fullName);
       }
+      try {
+        const r = await getSummaryRetention();
+        setSummaryRetentionState(r);
+      } catch { /* non-fatal */ }
     } catch { /* non-fatal */ }
   };
 
@@ -192,6 +205,72 @@ export default function SettingsScreen() {
               );
             }}
           />
+        </SafeAreaView>
+      </TouchableOpacity>
+    </Modal>
+  );
+
+  // ── Summary retention modal ──────────────────────────────────────────────────
+  const chooseRetention = async (value: 30 | 60 | null) => {
+    setShowRetentionModal(false);
+    const previous = summaryRetention;
+    setSummaryRetentionState(value);
+    try {
+      await setSummaryRetention(value);
+    } catch {
+      setSummaryRetentionState(previous);
+      Alert.alert('Could not save', 'The summary retention setting was not saved. Try again.');
+    }
+  };
+
+  const RetentionModal = () => (
+    <Modal
+      visible={showRetentionModal}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={() => setShowRetentionModal(false)}
+    >
+      <TouchableOpacity
+        style={[S.overlay, { backgroundColor: 'rgba(0,0,0,0.5)' }]}
+        activeOpacity={1}
+        onPress={() => setShowRetentionModal(false)}
+      >
+        <SafeAreaView
+          edges={['bottom']}
+          style={[S.sheet, { backgroundColor: T.navBg }]}
+          onStartShouldSetResponder={() => true}
+        >
+          <View style={[S.sheetHandle, { backgroundColor: T.divider }]} />
+          <Text style={[S.sheetTitle, { color: T.textPrimary }]}>Summary retention</Text>
+          <Text style={[S.rowSub, { color: T.textMuted, marginBottom: SPACING.md }]}>
+            New call summaries are deleted after this time. Each person chooses their own setting.
+          </Text>
+          {RETENTION_OPTIONS.map(option => {
+            const isSelected = option.value === summaryRetention;
+            return (
+              <TouchableOpacity
+                key={String(option.value)}
+                style={[
+                  S.langRow,
+                  { borderBottomColor: T.divider },
+                  isSelected && { backgroundColor: T.answerGreen + '10' },
+                ]}
+                onPress={() => chooseRetention(option.value)}
+                activeOpacity={0.7}
+              >
+                <Text style={[
+                  S.langLabel,
+                  { color: isSelected ? T.answerGreen : T.textPrimary },
+                ]} numberOfLines={1}>
+                  {option.label}
+                </Text>
+                {isSelected && (
+                  <Icon name={ICONS.checkmark} size={18} color={T.answerGreen} />
+                )}
+              </TouchableOpacity>
+            );
+          })}
         </SafeAreaView>
       </TouchableOpacity>
     </Modal>
@@ -353,6 +432,24 @@ export default function SettingsScreen() {
             </View>
             <Icon name={ICONS.forward} size={18} color={T.textMuted} />
           </TouchableOpacity>
+
+          {/* Summary retention */}
+          <TouchableOpacity
+            style={[S.row, { borderBottomColor: T.divider }]}
+            onPress={() => setShowRetentionModal(true)}
+            activeOpacity={0.7}
+          >
+            <View style={[S.rowIcon, { backgroundColor: T.answerGreen + '14' }]}>
+              <Icon name={ICONS.document} size={18} color={T.answerGreen} />
+            </View>
+            <View style={S.rowContent}>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>Summary retention</Text>
+              <Text style={[S.rowSub, { color: T.textMuted }]} numberOfLines={1}>
+                {summaryRetention === null ? 'Keep until deleted' : `${summaryRetention} days`}
+              </Text>
+            </View>
+            <Icon name={ICONS.forward} size={18} color={T.textMuted} />
+          </TouchableOpacity>
         </View>
 
         <View style={[S.divBlock, { backgroundColor: T.bg }]} />
@@ -396,6 +493,7 @@ export default function SettingsScreen() {
 
       <AppLangModal />
       <CallLangModal />
+      <RetentionModal />
     </SafeAreaView>
   );
 }

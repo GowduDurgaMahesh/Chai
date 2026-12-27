@@ -7,6 +7,7 @@ import { Message, respondWithVoice, transcribeAudio } from '../services/api';
 import { useAudioPlayer } from './useAudioPlayer';
 import { useVoiceRecorder } from './useVoiceRecorder';
 import { endConnectionCall, getCallRecord, getConnectionCallContext, CALL_LIMITS, CallHistoryItem } from '../services/connections';
+import { summarizeCall } from '../services/api';
 
 export type CallPhase =
   | 'idle'
@@ -86,6 +87,7 @@ export function useAICall(params: {
   const messagesRef = useRef<Message[]>([]);
   const durationRef = useRef<number>(0);
   const endedRef = useRef(false);
+  const summaryRequestedRef = useRef(false);
 
   // ─── Build system prompt ──────────────────────────────────────────────────
   useEffect(() => {
@@ -135,15 +137,31 @@ export function useAICall(params: {
 
   const limitSeconds = CALL_LIMITS[plan];
 
+  // Make a private AI summary from the call transcript in memory, once per
+  // call. The transcript is never stored.
+  const generateSummary = useCallback(() => {
+    if (!callId || summaryRequestedRef.current || messagesRef.current.length < 2) return;
+    summaryRequestedRef.current = true;
+    const messages = messagesRef.current;
+    (async () => {
+      try {
+        await summarizeCall({ callId, messages });
+      } catch (err) {
+        console.log('[useAICall] Could not generate summary:', err);
+      }
+    })();
+  }, [callId]);
+
   const handleTimeLimit = useCallback(async () => {
     stopTimer();
     await stopAudio();
+    generateSummary();
     setCallState((prev) => ({
       ...prev,
       phase: 'ended',
       error: `limit_reached_${plan}`,
     }));
-  }, [plan, stopTimer, stopAudio]);
+  }, [plan, stopTimer, stopAudio, generateSummary]);
 
   const startTimer = useCallback(() => {
     timerRef.current = setInterval(async () => {
@@ -210,6 +228,7 @@ export function useAICall(params: {
   const beginCall = useCallback(() => {
     messagesRef.current = [];
     durationRef.current = 0;
+    summaryRequestedRef.current = false;
     setCallState({
       phase: 'dialing',
       messages: [],
@@ -256,6 +275,8 @@ export function useAICall(params: {
       }
     }
 
+    generateSummary();
+
     let record: CallHistoryItem | null = null;
     if (callId) {
       try {
@@ -267,7 +288,7 @@ export function useAICall(params: {
 
     setCallState((prev) => ({ ...prev, phase: 'ended' }));
     return record;
-  }, [stopTimer, stopAudio, callId]);
+  }, [stopTimer, stopAudio, callId, generateSummary]);
 
   useEffect(() => {
     return () => {

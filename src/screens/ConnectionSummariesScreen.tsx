@@ -1,14 +1,14 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet,
-  StatusBar, RefreshControl, ActivityIndicator,
+  StatusBar, RefreshControl, ActivityIndicator, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../constants/theme';
-import { getConnectionCallSummaries, CallSummaryItem } from '../services/connections';
+import { getConnectionCallSummaries, deleteCallSummary, CallSummaryItem } from '../services/connections';
 import { useStrings } from '../localization/LocalizationContext';
 import { useConnectionStrings } from '../localization/connectionStrings';
 import { Icon, ICONS } from '../components/ui';
@@ -34,6 +34,7 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [expanded, setExpanded] = useState<{ id: string; topic: string } | null>(null);
 
   const load = useCallback(async (isRefresh: boolean) => {
     if (isRefresh) setRefreshing(true);
@@ -161,14 +162,65 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
                 <View style={S.topicsBlock}>
                   <Text style={[S.metaLabel, { color: T.textMuted }]}>{c.callSummaryTopics}</Text>
                   <View style={S.topicWrap}>
-                    {item.topics.map((topic, i) => (
-                      <View key={`${item.id}-${i}`} style={[S.chip, { backgroundColor: T.blue + '14' }]}>
-                        <Text style={[S.chipText, { color: T.blue }]}>{topic}</Text>
-                      </View>
-                    ))}
+                    {item.topics.map((topic, i) => {
+                      const hasDetail = !!item.topic_details && typeof item.topic_details[topic] === 'string';
+                      const isOpen = expanded?.id === item.id && expanded?.topic === topic;
+                      return (
+                        <TouchableOpacity
+                          key={`${item.id}-${i}`}
+                          style={[S.chip, S.topicChip, { backgroundColor: T.blue + '14' }]}
+                          onPress={() => {
+                            if (!hasDetail) return;
+                            setExpanded(isOpen ? null : { id: item.id, topic });
+                          }}
+                          activeOpacity={hasDetail ? 0.7 : 1}
+                          accessibilityRole={hasDetail ? 'button' : 'text'}
+                          accessibilityLabel={hasDetail ? `Open details for ${topic}` : topic}
+                        >
+                          <Text style={[S.chipText, { color: T.blue }]}>{topic}</Text>
+                          {hasDetail && (
+                            <Icon name={ICONS.info} size={11} color={T.blue} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
+                  {expanded?.id === item.id && item.topic_details && typeof item.topic_details[expanded.topic] === 'string' ? (
+                    <View style={[S.topicDetail, { backgroundColor: T.surface }]}
+                    >
+                      <Text style={[S.topicDetailTitle, { color: T.textPrimary }]}>{expanded.topic}</Text>
+                      <Text style={[S.topicDetailText, { color: T.textSecondary }]}>
+                        {item.topic_details[expanded.topic]}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
+
+              <TouchableOpacity
+                style={[S.deleteBtn, { borderColor: T.endRed + '40' }]}
+                onPress={() => {
+                  Alert.alert('Delete summary', 'Delete this summary? This cannot be undone.', [
+                    { text: t.cancel, style: 'cancel' },
+                    {
+                      text: t.delete_, style: 'destructive',
+                      onPress: async () => {
+                        try {
+                          await deleteCallSummary(item.id);
+                          setRows(prev => prev.filter(r => r.id !== item.id));
+                          setExpanded(null);
+                        } catch {
+                          Alert.alert('Could not delete', 'The summary was not deleted. Try again.');
+                        }
+                      },
+                    },
+                  ]);
+                }}
+                activeOpacity={0.8}
+              >
+                <Icon name={ICONS.delete} size={14} color={T.endRed} />
+                <Text style={[S.deleteBtnText, { color: T.endRed }]}>{t.delete_}</Text>
+              </TouchableOpacity>
             </View>
           ))}
         </ScrollView>
@@ -219,6 +271,20 @@ const S = StyleSheet.create({
     borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: rs(3),
   },
   chipText: { fontSize: FONT.xs, fontWeight: '500' },
+  topicChip: { flexDirection: 'row', alignItems: 'center', gap: rs(4) },
+  topicDetail: {
+    marginTop: SPACING.xs, borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, gap: rs(2),
+  },
+  topicDetailTitle: { fontSize: FONT.sm, fontWeight: '600' },
+  topicDetailText: { fontSize: FONT.sm, lineHeight: rs(18) },
+  deleteBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: rs(4), alignSelf: 'flex-end',
+    borderWidth: 1, borderRadius: RADIUS.pill,
+    paddingHorizontal: SPACING.md, paddingVertical: rs(5),
+  },
+  deleteBtnText: { fontSize: FONT.xs, fontWeight: '600' },
 
   stateWrap: {
     flex: 1, alignItems: 'center', justifyContent: 'center',

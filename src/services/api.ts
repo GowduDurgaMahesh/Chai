@@ -53,6 +53,21 @@ export async function transcribeAudio(
   return response.data;
 }
 
+export async function summarizeCall(payload: {
+  callId: string;
+  messages: Message[];
+}): Promise<{
+  id: string;
+  summary_text: string | null;
+  topics: string[] | null;
+  topic_details: Record<string, string> | null;
+  mood_detected: string | null;
+}> {
+  const headers = await authHeaders();
+  const response = await api.post('/calls/summarize', payload, { headers });
+  return response.data;
+}
+
 export async function pingBackend(): Promise<boolean> {
   try {
     await api.get('/ping');
