@@ -90,6 +90,7 @@ export interface ConnectionStrings {
   cannotCallNoGrant: string;
   cannotCallNoVoice: string;
   callErrorPlan: string;
+  connectionLimitReached: string;
   callErrorVoiceDenied: string;
   callErrorNotActive: string;
   callErrorAlreadyActive: string;
@@ -273,6 +274,7 @@ const en: ConnectionStrings = {
   cannotCallNoGrant: 'You need their voice access to call.',
   cannotCallNoVoice: 'Their voice is not available right now.',
   callErrorPlan: 'Your plan does not include connection calls.',
+  connectionLimitReached: 'You have reached the maximum number of connected contacts for your plan. Remove a connection or upgrade your plan to add more.',
   callErrorVoiceDenied: 'You need voice access to call this person.',
   callErrorNotActive: 'This connection is not active.',
   callErrorAlreadyActive: 'You already have an active call.',
@@ -464,6 +466,7 @@ const hi: ConnectionStrings = {
   cannotCallNoGrant: 'कॉल के लिए उनकी आवाज़ की अनुमति चाहिए।',
   cannotCallNoVoice: 'उनकी आवाज़ अभी उपलब्ध नहीं है।',
   callErrorPlan: 'आपके प्लान में कनेक्शन कॉल शामिल नहीं है।',
+  connectionLimitReached: 'आपके प्लान की जुड़े हुए संपर्कों की अधिकतम सीमा पूरी हो गई है। नया संपर्क जोड़ने के लिए कोई कनेक्शन हटाएं या प्लान अपग्रेड करें।',
   callErrorVoiceDenied: 'इस व्यक्ति को कॉल करने के लिए आवाज़ की अनुमति चाहिए।',
   callErrorNotActive: 'यह कनेक्शन सक्रिय नहीं है।',
   callErrorAlreadyActive: 'आपकी पहले से एक कॉल चल रही है।',
@@ -593,8 +596,9 @@ export function callStatusLabel(status: string, c: ConnectionStrings): string {
 // Map an RPC error code to a local message.
 export function callErrorMessage(code: string | undefined, c: ConnectionStrings): string {
   switch (code) {
-    case 'PLAN_REQUIRED':
     case 'CONNECTION_LIMIT_REACHED':
+      return c.connectionLimitReached;
+    case 'PLAN_REQUIRED':
     case 'DAILY_LIMIT_REACHED':
       return c.callErrorPlan;
     case 'VOICE_ACCESS_DENIED':
@@ -623,8 +627,9 @@ export function callErrorMessage(code: string | undefined, c: ConnectionStrings)
 // Map an RPC error code from a connection request action to a local message.
 export function connectionActionError(code: string | undefined, c: ConnectionStrings): string {
   switch (code) {
-    case 'PLAN_REQUIRED':
     case 'CONNECTION_LIMIT_REACHED':
+      return c.connectionLimitReached;
+    case 'PLAN_REQUIRED':
       return c.callErrorPlan;
     case 'CONNECTION_ALREADY_EXISTS':
       return c.requestExists;
