@@ -8,6 +8,7 @@ const multer = require('multer');
 const FormData = require('form-data');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { createClient } = require('@supabase/supabase-js');
+const { startCleanupWorker } = require('./cleanup');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -129,6 +130,24 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'NOT_AUTHENTICATED', message: 'Please sign in again.' });
     }
     req.user = data.user;
+
+    // A permanently blocked or inactive account cannot use any backend API,
+    // even with a still valid login token.
+    const { data: profile, error: profileErr } = await supabaseAdmin
+      .from('profiles')
+      .select('is_active, is_permanently_blocked')
+      .eq('id', data.user.id)
+      .maybeSingle();
+    if (profileErr) {
+      return res.status(503).json({ error: 'SERVER_NOT_CONFIGURED', message: 'Server is not available.' });
+    }
+    if (profile && profile.is_permanently_blocked) {
+      return res.status(403).json({ error: 'SAFETY_RESTRICTED', message: 'This account is not available.' });
+    }
+    if (!profile || !profile.is_active) {
+      return res.status(403).json({ error: 'ACCOUNT_UNAVAILABLE', message: 'This account is not available.' });
+    }
+
     next();
   } catch (err) {
     return res.status(401).json({ error: 'NOT_AUTHENTICATED', message: 'Please sign in again.' });
@@ -154,6 +173,16 @@ async function deleteProviderVoice(voiceId) {
   } catch (err) {
     console.warn('[voice] provider delete failed:', err.message);
   }
+}
+
+// Strict provider voice delete for the cleanup worker. Unlike the best effort
+// helper above, it throws on failure so the job can be retried and audited.
+async function removeProviderVoiceForCleanup(voiceId) {
+  if (!voiceId) return;
+  if (!ELEVENLABS_API_KEY) throw new Error('ELEVENLABS_API_KEY_NOT_SET');
+  await axios.delete(`${ELEVENLABS_BASE}/voices/${encodeURIComponent(voiceId)}`, {
+    headers: { 'xi-api-key': ELEVENLABS_API_KEY },
+  });
 }
 
 // ─── GREETING CACHE ───────────────────────────────────────────────────────────
@@ -990,6 +1019,12 @@ const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {
   console.log(`\n🍵 Chai backend running on port ${PORT}`);
   console.log(`   Ping: http://localhost:${PORT}/ping\n`);
+
+  // Finish external cleanup for permanently blocked accounts.
+  startCleanupWorker({
+    supabaseAdmin,
+    removeProviderVoice: removeProviderVoiceForCleanup,
+  });
 
   if (!PUBLIC_BASE_URL) {
     console.log('   PUBLIC_BASE_URL is not set. Keep-alive ping is off.');

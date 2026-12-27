@@ -31,6 +31,7 @@ import CallEndedScreen       from '../screens/CallEndedScreen';
 import TermsScreen           from '../screens/TermsScreen';
 import PrivacyScreen         from '../screens/PrivacyScreen';
 import SafetyAlertsScreen    from '../screens/SafetyAlertsScreen';
+import AccountBlockedScreen  from '../screens/AccountBlockedScreen';
 
 // ─── Route param types ────────────────────────────────────────────────────────
 export type RootStackParamList = {
@@ -113,6 +114,8 @@ export default function AppNavigator() {
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
+  const [accountBlocked, setAccountBlocked] = useState(false);
+  const [accountChecked, setAccountChecked] = useState(false);
 
   useEffect(() => {
     async function init() {
@@ -142,7 +145,37 @@ export default function AppNavigator() {
     return () => subscription.unsubscribe();
   }, []);
 
-  if (loading) return null;
+  // A permanently blocked account cannot use the normal app screens.
+  useEffect(() => {
+    let active = true;
+    const uid = session?.user?.id;
+    if (!uid) {
+      setAccountBlocked(false);
+      setAccountChecked(true);
+      return () => { active = false; };
+    }
+    setAccountChecked(false);
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from('profiles')
+          .select('is_permanently_blocked')
+          .eq('id', uid)
+          .maybeSingle();
+        if (!active) return;
+        setAccountBlocked(!!data?.is_permanently_blocked);
+      } catch {
+        if (!active) return;
+        setAccountBlocked(false);
+      } finally {
+        if (active) setAccountChecked(true);
+      }
+    })();
+    return () => { active = false; };
+  }, [session?.user?.id]);
+
+  if (loading || !accountChecked) return null;
+  if (session && accountBlocked) return <AccountBlockedScreen />;
 
   const getInitialRoute = (): keyof RootStackParamList => {
     if (!onboardingComplete) return 'Onboarding';
