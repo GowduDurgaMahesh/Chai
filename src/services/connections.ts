@@ -352,21 +352,58 @@ export async function reportConnection(
   return data as string;
 }
 
-export async function getMyPlan(): Promise<PlanId> {
+export type SubscriptionStatus = 'active' | 'past_due' | 'cancelled' | 'expired';
+
+export interface SubscriptionState {
+  plan: PlanId;
+  status: SubscriptionStatus;
+  provider: string | null;
+  currentPeriodEnd: string | null;
+  isExpired: boolean;
+}
+
+// Read the signed-in user's plan and billing state from the server. A plan is
+// effective only when the subscription is active and not past its period end,
+// the same rule the server uses for limits.
+export async function getMySubscriptionState(): Promise<SubscriptionState> {
+  const empty: SubscriptionState = {
+    plan: 'free',
+    status: 'active',
+    provider: null,
+    currentPeriodEnd: null,
+    isExpired: false,
+  };
   try {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return 'free';
+    if (!user) return empty;
     const { data, error } = await supabase
       .from('subscriptions')
-      .select('plan, status')
+      .select('plan, status, provider, current_period_end')
       .eq('user_id', user.id)
       .maybeSingle();
-    if (error || !data || data.status !== 'active') return 'free';
-    if (data.plan === 'pro' || data.plan === 'premium') return data.plan;
-    return 'free';
+    if (error || !data) return empty;
+
+    const currentPeriodEnd = data.current_period_end ?? null;
+    const isExpired = !!currentPeriodEnd && new Date(currentPeriodEnd).getTime() <= Date.now();
+    const effectivePlan: PlanId =
+      data.status === 'active' && !isExpired && (data.plan === 'pro' || data.plan === 'premium')
+        ? data.plan
+        : 'free';
+
+    return {
+      plan: effectivePlan,
+      status: data.status as SubscriptionStatus,
+      provider: data.provider ?? null,
+      currentPeriodEnd,
+      isExpired,
+    };
   } catch {
-    return 'free';
+    return empty;
   }
+}
+
+export async function getMyPlan(): Promise<PlanId> {
+  return (await getMySubscriptionState()).plan;
 }
 
 // Call-introduction context for the AI voice. Only active connections expose
@@ -393,3 +430,77 @@ export const CALL_LIMITS: Record<PlanId, number> = {
   pro: 15 * 60,
   premium: 30 * 60,
 };
+
+export const AI_CALL_EXTENSION_PRICE_INR = 25;
+export const AI_CALL_EXTENSION_SECONDS = 10 * 60;
+
+export interface AiCallExtensionStatus {
+  plan: PlanId;
+  remainingSeconds: number;
+  freeMonthlyUsed: boolean;
+  pendingOrderId: string | null;
+  canPurchase: boolean;
+}
+
+// Read-only view of the signed-in user's AI-call extension minutes and the
+// Free monthly eligibility. The server owns all limits and balances.
+export async function getAiCallExtensionStatus(): Promise<AiCallExtensionStatus> {
+  const empty: AiCallExtensionStatus = {
+    plan: 'free',
+    remainingSeconds: 0,
+    freeMonthlyUsed: false,
+    pendingOrderId: null,
+    canPurchase: false,
+  };
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return empty;
+
+    const plan = (await getMySubscriptionState()).plan;
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+
+    const [creditsRes, ordersRes] = await Promise.all([
+      supabase
+        .from('minute_credits')
+        .select('seconds_left, voided_at, expires_at')
+        .eq('user_id', user.id),
+      supabase
+        .from('minute_extension_orders')
+        .select('id, status, plan_at_purchase, created_at')
+        .eq('user_id', user.id)
+        .gte('created_at', monthStart),
+    ]);
+
+    const remainingSeconds = (creditsRes.data ?? []).reduce((sum, row: any) => {
+      if (row.voided_at) return sum;
+      if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return sum;
+      return sum + Math.max(0, Number(row.seconds_left) || 0);
+    }, 0);
+
+    const orders = ordersRes.data ?? [];
+    const freeMonthlyUsed = orders.some(
+      (o: any) => o.plan_at_purchase === 'free' && (o.status === 'pending' || o.status === 'paid')
+    );
+    const pendingOrderId = orders.find((o: any) => o.status === 'pending')?.id ?? null;
+
+    return {
+      plan,
+      remainingSeconds,
+      freeMonthlyUsed,
+      pendingOrderId,
+      canPurchase: !(plan === 'free' && freeMonthlyUsed),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+// Create a pending purchase order on the server. This does NOT mark the order
+// paid and does NOT add minutes. Payment confirmation must come from the
+// payment provider webhook through the service role.
+export async function createAiCallExtensionOrder(): Promise<string> {
+  const { data, error } = await supabase.rpc('create_minute_extension_order');
+  if (error) throw rpcError(error);
+  return data as string;
+}

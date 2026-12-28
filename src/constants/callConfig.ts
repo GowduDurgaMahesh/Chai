@@ -110,7 +110,7 @@ export const MOODS = {
 };
 
 export const SITUATIONS: Situation[] = [
-  { id: 'just_calling', label: 'Just wanted to hear your voice', emoji: '📞' },
+  { id: 'just_calling', label: 'Just wanted to talk to you', emoji: '📞' },
   { id: 'checking_in', label: 'Checking in after a long day', emoji: '🌙' },
   { id: 'good_news', label: 'Called to share some good news', emoji: '🎉' },
   { id: 'catching_up', label: 'Felt like catching up', emoji: '☕' },

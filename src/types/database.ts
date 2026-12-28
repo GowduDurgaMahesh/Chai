@@ -70,6 +70,36 @@ export interface MinuteCredit {
   provider_ref: string | null;
   purchased_at: string;
   voided_at: string | null;
+  source: 'ai_call_extension';
+  plan_at_purchase: PlanId;
+  free_month: string | null;
+  expires_at: string | null; // null = never expires; stays until consumed
+}
+
+export interface MinuteExtensionOrder {
+  id: string;
+  user_id: string;
+  price_inr: number;
+  seconds_total: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'refunded';
+  plan_at_purchase: PlanId;
+  free_month: string | null;
+  payment_provider: string | null;
+  provider_order_id: string | null;
+  provider_payment_id: string | null;
+  credit_id: string | null;
+  created_at: string;
+  updated_at: string;
+  paid_at: string | null;
+}
+
+export interface MinuteCreditUsage {
+  id: string;
+  credit_id: string;
+  user_id: string;
+  call_session_id: string;
+  seconds_used: number;
+  created_at: string;
 }
 
 export interface VoiceProfileSafe {
@@ -326,6 +356,7 @@ export interface RpcFunctions {
   };
   start_connection_call: { Args: { p_connection_id: string }; Returns: string };
   end_call: { Args: { p_call_id: string; p_reason?: string }; Returns: undefined };
+  create_minute_extension_order: { Args: Record<string, never>; Returns: string };
   reject_connection_call: { Args: { p_call_id: string }; Returns: undefined };
   block_connection: { Args: { p_connection_id: string; p_reason?: string | null }; Returns: undefined };
   unblock_connection: { Args: { p_connection_id: string }; Returns: undefined };

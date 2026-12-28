@@ -223,7 +223,7 @@ export default function HomeScreen() {
       personaKey:  'friend',
       situation: {
         id:    'custom',
-        label: 'Just wanted to hear your voice',
+        label: 'Just wanted to talk to you',
         emoji: '📞',
       },
       moodKey:      'calm',
