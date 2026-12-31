@@ -37,7 +37,7 @@ export default function ContactRingtoneScreen() {
 
   const [selectedId,        setSelectedId]        = useState<string>(USE_GLOBAL);
   const [savedId,           setSavedId]           = useState<string>(USE_GLOBAL);
-  const [globalName,        setGlobalName]        = useState('Default');
+  const [globalName,        setGlobalName]        = useState(t.defaultRingtone);
   const [playingId,         setPlayingId]         = useState<string | null>(null);
   const [loadingId,         setLoadingId]         = useState<string | null>(null);
   const [errorIds,          setErrorIds]          = useState<Set<string>>(new Set());
@@ -64,7 +64,7 @@ export default function ContactRingtoneScreen() {
   };
 
   const listData: ListItem[] = [
-    { id: USE_GLOBAL, name: `Default (${globalName})`, uri: '', isGlobal: true },
+    { id: USE_GLOBAL, name: t.defaultWithGlobal(globalName), uri: '', isGlobal: true },
     ...RINGTONES,
   ];
 
@@ -177,10 +177,10 @@ export default function ContactRingtoneScreen() {
             {item.name}
           </Text>
           {isSaved && !isSelected && (
-            <Text style={[S.subLabel, { color: T.textMuted }]}>Current</Text>
+            <Text style={[S.subLabel, { color: T.textMuted }]}>{t.current}</Text>
           )}
           {hasError && (
-            <Text style={[S.subLabel, { color: T.endRed }]}>Unavailable</Text>
+            <Text style={[S.subLabel, { color: T.endRed }]}>{t.unavailableLabel}</Text>
           )}
         </View>
 
@@ -207,7 +207,7 @@ export default function ContactRingtoneScreen() {
             activeOpacity={0.7}
             hitSlop={HIT_SLOP}
             disabled={isLoading}
-            accessibilityLabel={isPlaying ? `Stop ${item.name}` : `Preview ${item.name}`}
+            accessibilityLabel={isPlaying ? t.stopNamed(item.name) : t.previewNamed(item.name)}
           >
             {isLoading ? (
               <ActivityIndicator size="small" color={T.answerGreen} />

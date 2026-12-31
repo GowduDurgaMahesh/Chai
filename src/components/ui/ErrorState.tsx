@@ -5,6 +5,7 @@ import {
 import { useTheme } from '../../constants/theme';
 import { Icon, ICONS } from './index';
 import { SPACING, FONT, RADIUS, TOUCH, rw, rs } from '../../constants/responsive';
+import { useStrings } from '../../localization/LocalizationContext';
 
 interface ErrorStateProps {
   title?: string;
@@ -16,32 +17,36 @@ interface ErrorStateProps {
 }
 
 export default function ErrorState({
-  title = 'Something went wrong',
-  message = 'An unexpected error occurred. Please try again.',
+  title,
+  message,
   iconName,
   onRetry,
-  retryLabel = 'Try Again',
+  retryLabel,
   style,
 }: ErrorStateProps) {
   const T = useTheme();
+  const t = useStrings();
+  const displayTitle = title ?? t.somethingWentWrong;
+  const displayMessage = message ?? t.unexpectedError;
+  const displayRetryLabel = retryLabel ?? t.tryAgainBtn;
 
   return (
     <View style={[S.container, style]}>
       <View style={[S.iconBox, { backgroundColor: T.endRed + '12' }]}>
         <Icon name={iconName || ICONS.warning} size={32} color={T.endRed} />
       </View>
-      <Text style={[S.title, { color: T.textPrimary }]}>{title}</Text>
-      <Text style={[S.message, { color: T.textMuted }]}>{message}</Text>
+      <Text style={[S.title, { color: T.textPrimary }]}>{displayTitle}</Text>
+      <Text style={[S.message, { color: T.textMuted }]}>{displayMessage}</Text>
       {onRetry && (
         <TouchableOpacity
           style={[S.retryBtn, { backgroundColor: T.answerGreen }]}
           onPress={onRetry}
           activeOpacity={0.85}
-          accessibilityLabel={retryLabel}
+          accessibilityLabel={displayRetryLabel}
           accessibilityRole="button"
         >
           <Icon name={ICONS.refresh} size={16} color="#FFF" />
-          <Text style={S.retryText}>{retryLabel}</Text>
+          <Text style={S.retryText}>{displayRetryLabel}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -98,25 +103,26 @@ export function EmptyState({
 // ─── Offline state ────────────────────────────────────────────────────────────
 export function OfflineState({ onRetry }: { onRetry?: () => void }) {
   const T = useTheme();
+  const t = useStrings();
   return (
     <View style={S.container}>
       <View style={[S.iconBox, { backgroundColor: T.surface }]}>
         <Icon name={ICONS.offline} size={32} color={T.textMuted} />
       </View>
-      <Text style={[S.title, { color: T.textPrimary }]}>No Connection</Text>
+      <Text style={[S.title, { color: T.textPrimary }]}>{t.noConnection}</Text>
       <Text style={[S.message, { color: T.textMuted }]}>
-        Check your internet connection and try again.
+        {t.checkInternet}
       </Text>
       {onRetry && (
         <TouchableOpacity
           style={[S.retryBtn, { backgroundColor: T.blue }]}
           onPress={onRetry}
           activeOpacity={0.85}
-          accessibilityLabel="Retry"
+          accessibilityLabel={t.offlineRetry}
           accessibilityRole="button"
         >
           <Icon name={ICONS.refresh} size={16} color="#FFF" />
-          <Text style={S.retryText}>Retry</Text>
+          <Text style={S.retryText}>{t.offlineRetry}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -132,6 +138,7 @@ interface ErrorBannerProps {
 
 export function ErrorBanner({ message, onDismiss, style }: ErrorBannerProps) {
   const T = useTheme();
+  const t = useStrings();
   if (!message) return null;
   return (
     <View style={[
@@ -147,7 +154,7 @@ export function ErrorBanner({ message, onDismiss, style }: ErrorBannerProps) {
         <TouchableOpacity
           onPress={onDismiss}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          accessibilityLabel="Dismiss error"
+          accessibilityLabel={t.close}
         >
           <Icon name={ICONS.close} size={16} color={T.endRed} />
         </TouchableOpacity>

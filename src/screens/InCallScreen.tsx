@@ -7,11 +7,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useAICall } from '../hooks/useAICall';
-import { PERSONAS } from '../constants/callConfig';
+import { PERSONAS, getPersonaLabel } from '../constants/callConfig';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { CALL_LIMITS, PlanId } from '../services/connections';
 import { SPACING, FONT, RADIUS, TOUCH, SCREEN_W, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
+import { useStrings } from '../localization/LocalizationContext';
 
 type InCallRouteProp = RouteProp<RootStackParamList, 'InCall'>;
 
@@ -80,6 +81,7 @@ export default function InCallScreen() {
 
   const persona = PERSONAS[personaKey];
   const T = useTheme();
+  const t = useStrings();
   const avatarColor = getAvatarColor(contactName || persona.name);
   const displayName = contactName || persona.name;
 
@@ -181,12 +183,12 @@ export default function InCallScreen() {
   const timerWarning  = timeLeft <= 60 && !timeExpired;
 
   const getStatusText = () => {
-    if (timeExpired)     return 'Time expired';
-    if (isEnded)         return 'Call ended';
-    if (isDialing)       return 'Connecting...';
-    if (isAISpeaking)    return 'Speaking';
-    if (isUserSpeaking)  return 'Listening...';
-    if (isOnHold)        return 'On hold';
+    if (timeExpired)     return t.timeExpiredLabel;
+    if (isEnded)         return t.callEndedLabel;
+    if (isDialing)       return t.connectingLabel;
+    if (isAISpeaking)    return t.speakingLabel;
+    if (isUserSpeaking)  return t.listeningLabel;
+    if (isOnHold)        return t.onHoldLabel;
     return formatDuration(elapsed);
   };
 
@@ -221,7 +223,7 @@ export default function InCallScreen() {
           borderColor: T.callControlBorder,
         }]}>
           <Text style={[S.limitText, { color: T.callTextMuted }]}>
-            {formatDuration(timeLeft)} left
+            {t.minutesLeft(formatDuration(timeLeft))}
           </Text>
         </View>
       </View>
@@ -262,7 +264,7 @@ export default function InCallScreen() {
           {displayName}
         </Text>
         <Text style={[S.contactSub, { color: T.callTextMuted }]} numberOfLines={2}>
-          {persona.label}
+          {getPersonaLabel(personaKey, t)}
           {callState.currentTranscript
             ? ` · ${callState.currentTranscript.slice(0, 35)}...`
             : ''}
@@ -277,7 +279,7 @@ export default function InCallScreen() {
           },
         ]}>
           <View style={[S.speakingDot, { backgroundColor: T.answerGreen }]} />
-          <Text style={[S.speakingLabel, { color: T.answerGreen }]}>AI Speaking</Text>
+          <Text style={[S.speakingLabel, { color: T.answerGreen }]}>{t.aiSpeakingBadge}</Text>
         </Animated.View>
       </View>
 
@@ -287,20 +289,20 @@ export default function InCallScreen() {
           <View style={S.controlRow}>
             <CtrlBtn
               iconName={isMuted ? ICONS.micOff : ICONS.mic}
-              label={isMuted ? 'Unmute' : 'Mute'}
+              label={isMuted ? t.unmuteLabel : t.muteLabel}
               active={isMuted}
               danger={isMuted}
               onPress={() => setIsMuted(!isMuted)}
             />
             <CtrlBtn
               iconName={ICONS.hold}
-              label={isOnHold ? 'Resume' : 'Hold'}
+              label={isOnHold ? t.resumeLabel : t.holdLabel}
               active={isOnHold}
               onPress={() => setIsOnHold(!isOnHold)}
             />
             <CtrlBtn
               iconName={isSpeaker ? ICONS.speaker : ICONS.speakerOff}
-              label="Speaker"
+              label={t.speakerLabel}
               active={isSpeaker}
               onPress={() => setIsSpeaker(!isSpeaker)}
             />
@@ -317,7 +319,7 @@ export default function InCallScreen() {
             >
               <Icon name={ICONS.voice} size={rs(14)} color={T.callTextSub} />
               <Text style={[S.voiceToggleText, { color: T.callTextSub }]}>
-                {isFemaleVoice ? 'Female' : 'Male'} Voice
+                {isFemaleVoice ? t.femaleVoice : t.maleVoice}
               </Text>
             </TouchableOpacity>
 
@@ -340,7 +342,7 @@ export default function InCallScreen() {
                   S.talkBtnText,
                   { color: isUserSpeaking ? '#FFF' : T.callTextSub },
                 ]}>
-                  {isUserSpeaking ? 'Release' : 'Hold to speak'}
+                  {isUserSpeaking ? t.releaseLabel : t.holdToSpeakLabel}
                 </Text>
               </TouchableOpacity>
             )}
@@ -356,7 +358,7 @@ export default function InCallScreen() {
             borderColor: T.callControlBorder,
           }]}>
             <Text style={[S.endedText, { color: T.callTextMuted }]}>
-              {timeExpired ? 'Time expired' : 'Call ended'}
+              {timeExpired ? t.timeExpiredLabel : t.callEndedLabel}
             </Text>
           </View>
         ) : (
@@ -365,7 +367,7 @@ export default function InCallScreen() {
               style={[S.endCallBtn, { backgroundColor: T.endRed, shadowColor: T.endRed }]}
               onPress={handleEndCall}
               activeOpacity={0.85}
-              accessibilityLabel="End call"
+              accessibilityLabel={t.endCallLabel}
               accessibilityRole="button"
             >
               <Icon
@@ -375,7 +377,7 @@ export default function InCallScreen() {
                 style={{ transform: [{ rotate: '135deg' }] }}
               />
             </TouchableOpacity>
-            <Text style={[S.endCallLabel, { color: T.callTextMuted }]}>End Call</Text>
+            <Text style={[S.endCallLabel, { color: T.callTextMuted }]}>{t.endCallLabel}</Text>
           </View>
         )}
       </View>

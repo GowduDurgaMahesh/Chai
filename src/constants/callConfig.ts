@@ -1,3 +1,5 @@
+import type { Strings } from '../localization/LocalizationContext';
+
 export type PersonaKey = 'friend' | 'partner' | 'mom' | 'dad' | 'coworker' | 'listener';
 export type MoodKey = 'calm' | 'excited' | 'worried' | 'playful' | 'supportive';
 export type CallTypeKey = 'listen' | 'talk';
@@ -132,6 +134,48 @@ export const CALL_TYPES = {
     description: 'You speak, AI responds naturally',
   },
 };
+
+export function getPersonaLabel(key: PersonaKey, t: Strings): string {
+  switch (key) {
+    case 'partner': return t.personaPartner;
+    case 'mom': return t.personaMom;
+    case 'dad': return t.personaDad;
+    case 'coworker': return t.personaCoworker;
+    case 'listener': return t.personaListener;
+    default: return t.personaBestFriend;
+  }
+}
+
+export function getMoodLabel(key: MoodKey, t: Strings): string {
+  switch (key) {
+    case 'excited': return t.excited;
+    case 'worried': return t.moodCaring;
+    case 'playful': return t.playful;
+    case 'supportive': return t.moodSupportive;
+    default: return t.calm;
+  }
+}
+
+export function getSituationLabel(id: string, t: Strings): string {
+  switch (id) {
+    case 'checking_in': return t.situationCheckingIn;
+    case 'good_news': return t.situationGoodNews;
+    case 'catching_up': return t.situationCatchingUp;
+    case 'late_night': return t.situationLateNight;
+    case 'need_talk': return t.situationNeedTalk;
+    case 'missing_you': return t.situationMissingYou;
+    case 'random': return t.situationRandom;
+    default: return t.situationJustCalling;
+  }
+}
+
+export function getCallTypeLabel(key: CallTypeKey, t: Strings): string {
+  return key === 'talk' ? t.talkModeLabel : t.listenModeLabel;
+}
+
+export function getCallTypeDescription(key: CallTypeKey, t: Strings): string {
+  return key === 'talk' ? t.talkModeDesc : t.listenModeDesc;
+}
 
 export function buildSystemPrompt(
   personaKey: PersonaKey,

@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme, getAvatarColor } from '../../constants/theme';
 import { SPACING, FONT, TOUCH, HIT_SLOP, rw, rs } from '../../constants/responsive';
 import { Icon, ICONS } from './index';
+import { useStrings } from '../../localization/LocalizationContext';
 
 interface ContactRowProps {
   id: string;
@@ -20,6 +21,7 @@ const ContactRow = memo(function ContactRow({
   onPress, onEditPress, onCallPress,
 }: ContactRowProps) {
   const T = useTheme();
+  const t = useStrings();
   const color = getAvatarColor(name);
   const initials = name
     .split(' ').filter(Boolean)
@@ -63,7 +65,7 @@ const ContactRow = memo(function ContactRow({
           onPress={onCallPress}
           activeOpacity={0.7}
           hitSlop={HIT_SLOP}
-          accessibilityLabel={`Call ${name}`}
+          accessibilityLabel={`${t.call} ${name}`}
           accessibilityRole="button"
         >
           <Icon name={ICONS.call} size={14} color={T.answerGreen} />
@@ -75,7 +77,7 @@ const ContactRow = memo(function ContactRow({
           onPress={onEditPress}
           activeOpacity={0.7}
           hitSlop={HIT_SLOP}
-          accessibilityLabel={`Edit ${name}`}
+          accessibilityLabel={`${t.edit} ${name}`}
           accessibilityRole="button"
         >
           <Icon name={ICONS.edit} size={14} color={T.textSecondary} />

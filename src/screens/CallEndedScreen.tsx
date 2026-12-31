@@ -16,7 +16,7 @@ import {
 
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
-import { PERSONAS } from '../constants/callConfig';
+import { PERSONAS, getPersonaLabel } from '../constants/callConfig';
 import {
   SPACING,
   FONT,
@@ -28,6 +28,7 @@ import {
 import { Icon, ICONS } from '../components/ui';
 import SafetyNoticeCard from '../components/SafetyNoticeCard';
 import { getCallSafetyNotice } from '../services/safety';
+import { useStrings } from '../localization/LocalizationContext';
 
 type CallEndedRoute = RouteProp<
   RootStackParamList,
@@ -78,6 +79,7 @@ export default function CallEndedScreen() {
   const persona = PERSONAS[personaKey];
 
   const T = useTheme();
+  const t = useStrings();
 
   const [hasSafetyNotice, setHasSafetyNotice] = useState(false);
 
@@ -129,11 +131,11 @@ export default function CallEndedScreen() {
     status === 'failed' || status === 'cancelled';
 
   const statusLabel =
-    status === 'missed' ? 'Missed Call'
-      : status === 'rejected' ? 'Call Rejected'
-        : status === 'failed' ? 'Call Failed'
-          : status === 'cancelled' ? 'Call Cancelled'
-            : 'Call Ended';
+    status === 'missed' ? t.missedCallLabel
+      : status === 'rejected' ? t.rejectedCallLabel
+        : status === 'failed' ? t.failedCallLabel
+          : status === 'cancelled' ? t.cancelledCallLabel
+            : t.callEndedTitle;
 
   const endedDate = endedAt ? new Date(endedAt) : null;
   const endTime = endedDate && !isNaN(endedDate.getTime()) ? formatTime(endedDate) : null;
@@ -277,7 +279,7 @@ export default function CallEndedScreen() {
               ]}
               numberOfLines={1}
             >
-              {persona.label}
+              {getPersonaLabel(personaKey, t)}
             </Text>
           </View>
         </View>
@@ -317,7 +319,7 @@ export default function CallEndedScreen() {
                   },
                 ]}
               >
-                Duration
+                {t.durationLabel}
               </Text>
             </View>
 
@@ -360,7 +362,7 @@ export default function CallEndedScreen() {
                   },
                 ]}
               >
-                Type
+                {t.callTypeLabel}
               </Text>
             </View>
 
@@ -373,8 +375,8 @@ export default function CallEndedScreen() {
               ]}
             >
               {callType === 'listen'
-                ? 'Listen Mode'
-                : 'Two-Way Call'}
+                ? t.listenMode
+                : t.twoWayCall}
             </Text>
           </View>
 
@@ -395,7 +397,7 @@ export default function CallEndedScreen() {
                   },
                 ]}
               >
-                Ended at
+                {t.endedAtLabel}
               </Text>
             </View>
 
@@ -427,7 +429,7 @@ export default function CallEndedScreen() {
             ]}
             onPress={handleCallAgain}
             activeOpacity={0.85}
-            accessibilityLabel={`Call ${displayName} again`}
+            accessibilityLabel={`${t.callAgain}: ${displayName}`}
             accessibilityRole="button"
           >
             <Icon
@@ -437,7 +439,7 @@ export default function CallEndedScreen() {
             />
 
             <Text style={S.primaryBtnText}>
-              Call Again
+              {t.callAgain}
             </Text>
           </TouchableOpacity>
 
@@ -452,7 +454,7 @@ export default function CallEndedScreen() {
             ]}
             onPress={handleGoHome}
             activeOpacity={0.8}
-            accessibilityLabel="Go home"
+            accessibilityLabel={t.home}
             accessibilityRole="button"
           >
             <Icon
@@ -469,7 +471,7 @@ export default function CallEndedScreen() {
                 },
               ]}
             >
-              Home
+              {t.home}
             </Text>
           </TouchableOpacity>
 
@@ -492,7 +494,7 @@ export default function CallEndedScreen() {
                 right: 8,
               }}
               accessibilityRole="button"
-              accessibilityLabel="View contact profile"
+              accessibilityLabel={t.viewContact}
             >
               <Text
                 style={[
@@ -502,7 +504,7 @@ export default function CallEndedScreen() {
                   },
                 ]}
               >
-                View contact profile
+                {t.viewContact}
               </Text>
             </TouchableOpacity>
           )}

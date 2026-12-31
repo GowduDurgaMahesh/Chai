@@ -9,18 +9,18 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../constants/theme';
 import { getConnectionCallSummaries, deleteCallSummary, CallSummaryItem } from '../services/connections';
-import { useStrings } from '../localization/LocalizationContext';
+import { useStrings, useLang, getLocaleTag } from '../localization/LocalizationContext';
 import { useConnectionStrings } from '../localization/connectionStrings';
 import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ConnectionSummaries'>;
 
-function formatDay(iso: string | null): string {
+function formatDay(iso: string | null, locale: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
+  return `${d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
     `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
@@ -29,6 +29,8 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
   const T = useTheme();
   const t = useStrings();
   const c = useConnectionStrings();
+  const { lang } = useLang();
+  const locale = getLocaleTag(lang);
 
   const [rows, setRows] = useState<CallSummaryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,7 +142,7 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
                 <View style={S.cardHeadInfo}>
                   <Text style={[S.cardDateLabel, { color: T.textMuted }]}>{c.callSummaryFrom}</Text>
                   <Text style={[S.cardDate, { color: T.textPrimary }]} numberOfLines={1}>
-                    {formatDay(item.generated_at)}
+                    {formatDay(item.generated_at, locale)}
                   </Text>
                 </View>
               </View>
@@ -175,7 +177,7 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
                           }}
                           activeOpacity={hasDetail ? 0.7 : 1}
                           accessibilityRole={hasDetail ? 'button' : 'text'}
-                          accessibilityLabel={hasDetail ? `Open details for ${topic}` : topic}
+                          accessibilityLabel={hasDetail ? c.openSummaryDetails(topic) : topic}
                         >
                           <Text style={[S.chipText, { color: T.blue }]}>{topic}</Text>
                           {hasDetail && (
@@ -200,7 +202,7 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
               <TouchableOpacity
                 style={[S.deleteBtn, { borderColor: T.endRed + '40' }]}
                 onPress={() => {
-                  Alert.alert('Delete summary', 'Delete this summary? This cannot be undone.', [
+                  Alert.alert(c.deleteSummaryTitle, c.deleteSummaryMsg, [
                     { text: t.cancel, style: 'cancel' },
                     {
                       text: t.delete_, style: 'destructive',
@@ -210,7 +212,7 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
                           setRows(prev => prev.filter(r => r.id !== item.id));
                           setExpanded(null);
                         } catch {
-                          Alert.alert('Could not delete', 'The summary was not deleted. Try again.');
+                          Alert.alert(c.deleteSummaryFailedTitle, c.deleteSummaryFailedMsg);
                         }
                       },
                     },

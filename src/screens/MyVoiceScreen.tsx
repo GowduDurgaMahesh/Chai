@@ -160,7 +160,7 @@ export default function MyVoiceScreen() {
         uri,
         mimeType: mimeForUri(uri),
         durationSeconds: seconds,
-        label: `Recording · ${Math.round(seconds)}s`,
+        label: p.recordingLabel(Math.round(seconds)),
       });
     } catch {
       recordingRef.current = null;
@@ -181,7 +181,7 @@ export default function MyVoiceScreen() {
       const asset = result.assets[0];
 
       if (asset.size && asset.size > MAX_SAMPLE_BYTES) {
-        Alert.alert(p.sampleFileHint, 'File too large');
+        Alert.alert(p.sampleFileHint, p.fileTooLarge);
         return;
       }
       const mime = asset.mimeType && VOICE_MIME_TYPES.includes(asset.mimeType)
@@ -195,7 +195,7 @@ export default function MyVoiceScreen() {
         uri: asset.uri,
         mimeType: mime,
         durationSeconds: null,
-        label: asset.name || 'Audio file',
+        label: asset.name || p.audioFileFallback,
       });
     } catch {
       Alert.alert(p.uploadSample, p.voiceNotAvailable);
@@ -387,7 +387,7 @@ export default function MyVoiceScreen() {
           onPress={() => navigation.goBack()}
           style={S.headerBtn}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Go back"
+          accessibilityLabel={t.back}
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
@@ -417,7 +417,7 @@ export default function MyVoiceScreen() {
         {/* Saved voice actions */}
         {hasLiveVoice ? (
           <View style={S.section}>
-            <Text style={[S.sectionLabel, { color: T.textMuted }]}>PREVIEW</Text>
+            <Text style={[S.sectionLabel, { color: T.textMuted }]}>{p.previewSection}</Text>
             <View style={S.rowBtns}>
               <TouchableOpacity
                 style={[S.actionBtn, { backgroundColor: T.surface, borderColor: T.divider }]}

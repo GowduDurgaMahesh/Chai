@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '../../constants/theme';
 import { SPACING, FONT, TOUCH, HIT_SLOP, rw, rs } from '../../constants/responsive';
 import { Icon, ICONS } from './index';
+import { useStrings } from '../../localization/LocalizationContext';
 
 interface CallRowProps {
   id: string;
@@ -22,6 +23,7 @@ const CallRow = memo(function CallRow({
   isLast, onPress, onCallPress,
 }: CallRowProps) {
   const T = useTheme();
+  const t = useStrings();
   const isMissed = type === 'missed';
 
   const getCallIconName = () =>
@@ -73,7 +75,7 @@ const CallRow = memo(function CallRow({
           onPress={onCallPress}
           activeOpacity={0.7}
           hitSlop={HIT_SLOP}
-          accessibilityLabel={`Call ${name}`}
+          accessibilityLabel={`${t.call} ${name}`}
           accessibilityRole="button"
         >
           <Icon name={ICONS.call} size={14} color={T.answerGreen} />

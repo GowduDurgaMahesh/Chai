@@ -156,10 +156,10 @@ export default function RingtoneScreen() {
             {item.name}
           </Text>
           {isSaved && !isSelected && (
-            <Text style={[S.subLabel, { color: T.textMuted }]}>Current</Text>
+            <Text style={[S.subLabel, { color: T.textMuted }]}>{t.current}</Text>
           )}
           {hasError && (
-            <Text style={[S.subLabel, { color: T.endRed }]}>Unavailable — check connection</Text>
+            <Text style={[S.subLabel, { color: T.endRed }]}>{t.unavailableLabel}</Text>
           )}
         </View>
 
@@ -185,7 +185,7 @@ export default function RingtoneScreen() {
           activeOpacity={0.7}
           hitSlop={HIT_SLOP}
           disabled={isLoading}
-          accessibilityLabel={isPlaying ? `Stop ${item.name}` : `Preview ${item.name}`}
+          accessibilityLabel={isPlaying ? t.stopNamed(item.name) : t.previewNamed(item.name)}
         >
           {isLoading ? (
             <ActivityIndicator size="small" color={T.answerGreen} />

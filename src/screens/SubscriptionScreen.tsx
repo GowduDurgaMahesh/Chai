@@ -8,7 +8,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTheme, Theme } from '../constants/theme';
 import { Icon, ICONS, IconName } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
-import { useLang } from '../localization/LocalizationContext';
+import { useLang, useStrings, getLocaleTag, LangCode } from '../localization/LocalizationContext';
 import { useSubscriptionStrings } from '../localization/subscriptionStrings';
 import {
   getMySubscriptionState, getAiCallExtensionStatus,
@@ -45,11 +45,9 @@ function positiveAccent(T: Theme): string {
 
 const GREEN_FILL = '#15803D';
 
-const LOCALE_BY_LANG: Record<string, string> = { en: 'en-IN', hi: 'hi-IN' };
-
-function formatDate(iso: string, lang: string): string {
+function formatDate(iso: string, lang: LangCode): string {
   try {
-    return new Date(iso).toLocaleDateString(LOCALE_BY_LANG[lang] ?? 'en-IN', {
+    return new Date(iso).toLocaleDateString(getLocaleTag(lang), {
       day: 'numeric', month: 'short', year: 'numeric',
     });
   } catch {
@@ -135,6 +133,7 @@ export default function SubscriptionScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
   const s = useSubscriptionStrings();
+  const t = useStrings();
   const { lang } = useLang();
 
   const [subscription, setSubscription] = useState<SubscriptionState>(EMPTY_SUBSCRIPTION);
@@ -293,7 +292,7 @@ export default function SubscriptionScreen() {
           onPress={() => navigation.goBack()}
           style={S.headerSide}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Go back"
+          accessibilityLabel={t.back}
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>

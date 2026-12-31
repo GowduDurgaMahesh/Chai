@@ -30,10 +30,10 @@ const APP_LANGUAGE_CODES: LangCode[] = [
   'en', 'hi', 'te', 'ta', 'kn', 'ml', 'zh', 'ko', 'ja', 'fr', 'es', 'de',
 ];
 
-const RETENTION_OPTIONS: { value: 30 | 60 | null; label: string }[] = [
-  { value: 30, label: '30 days' },
-  { value: 60, label: '60 days' },
-  { value: null, label: 'Keep until deleted' },
+const RETENTION_OPTIONS: { value: 30 | 60 | null }[] = [
+  { value: 30 },
+  { value: 60 },
+  { value: null },
 ];
 
 export default function SettingsScreen() {
@@ -219,7 +219,7 @@ export default function SettingsScreen() {
       await setSummaryRetention(value);
     } catch {
       setSummaryRetentionState(previous);
-      Alert.alert('Could not save', 'The summary retention setting was not saved. Try again.');
+      Alert.alert(t.retentionSaveFailedTitle, t.retentionSaveFailedBody);
     }
   };
 
@@ -242,9 +242,9 @@ export default function SettingsScreen() {
           onStartShouldSetResponder={() => true}
         >
           <View style={[S.sheetHandle, { backgroundColor: T.divider }]} />
-          <Text style={[S.sheetTitle, { color: T.textPrimary }]}>Summary retention</Text>
+          <Text style={[S.sheetTitle, { color: T.textPrimary }]}>{t.summaryRetentionTitle}</Text>
           <Text style={[S.rowSub, { color: T.textMuted, marginBottom: SPACING.md }]}>
-            New call summaries are deleted after this time. Each person chooses their own setting.
+            {t.summaryRetentionHint}
           </Text>
           {RETENTION_OPTIONS.map(option => {
             const isSelected = option.value === summaryRetention;
@@ -263,7 +263,7 @@ export default function SettingsScreen() {
                   S.langLabel,
                   { color: isSelected ? T.answerGreen : T.textPrimary },
                 ]} numberOfLines={1}>
-                  {option.label}
+                  {option.value === null ? t.keepUntilDeleted : t.retentionDays(option.value)}
                 </Text>
                 {isSelected && (
                   <Icon name={ICONS.checkmark} size={18} color={T.answerGreen} />
@@ -443,9 +443,9 @@ export default function SettingsScreen() {
               <Icon name={ICONS.document} size={18} color={T.answerGreen} />
             </View>
             <View style={S.rowContent}>
-              <Text style={[S.rowLabel, { color: T.textPrimary }]}>Summary retention</Text>
+              <Text style={[S.rowLabel, { color: T.textPrimary }]}>{t.summaryRetentionTitle}</Text>
               <Text style={[S.rowSub, { color: T.textMuted }]} numberOfLines={1}>
-                {summaryRetention === null ? 'Keep until deleted' : `${summaryRetention} days`}
+                {summaryRetention === null ? t.keepUntilDeleted : t.retentionDays(summaryRetention)}
               </Text>
             </View>
             <Icon name={ICONS.forward} size={18} color={T.textMuted} />

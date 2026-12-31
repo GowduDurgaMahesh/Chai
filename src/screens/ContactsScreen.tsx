@@ -27,13 +27,6 @@ function initialsOf(name: string): string {
     .map(w => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 }
 
-function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  return `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
-    `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-}
-
 const REPORT_CATEGORIES: { key: ReportCategory; labelKey: string }[] = [
   { key: 'inappropriate_content', labelKey: 'reportCategoryInappropriate' },
   { key: 'harassment',            labelKey: 'reportCategoryHarassment' },
@@ -185,7 +178,7 @@ export default function ContactsScreen() {
       moodKey: 'calm',
       callType: 'listen',
       connectionId: row.connection_id,
-      contactName: row.peer_name || 'Unknown',
+      contactName: row.peer_name || c.unknownName,
       plan,
     });
   }, [navigation, c, t.cancel]);
@@ -272,7 +265,7 @@ export default function ContactsScreen() {
     const row = sheetRow;
     if (!row) return;
     setSheetRow(null);
-    const name = row.peer_name || 'Unknown';
+    const name = row.peer_name || c.unknownName;
     if (target === 'ContactDetails') {
       navigation.navigate('ContactDetails', { connectionId: row.connection_id });
     } else {
@@ -352,7 +345,7 @@ export default function ContactsScreen() {
 
   // ── Small pieces ───────────────────────────────────────────────────────────
   const avatar = (row: ConnectionProfile, size: number) => {
-    const name = row.peer_name || 'Unknown';
+    const name = row.peer_name || c.unknownName;
     const url = getAvatarPublicUrl(row.peer_avatar_path);
     return (
       <View style={[S.avatar, {
@@ -427,7 +420,7 @@ export default function ContactsScreen() {
 
   // ── Pending rows ───────────────────────────────────────────────────────────
   const renderPendingRow = (row: ConnectionProfile, isLast: boolean) => {
-    const name = row.peer_name || 'Unknown';
+    const name = row.peer_name || c.unknownName;
     const busy = busyId === row.connection_id;
     const isIncoming = row.direction === 'incoming';
     return (
@@ -492,7 +485,7 @@ export default function ContactsScreen() {
 
   // ── Active connection card ─────────────────────────────────────────────────
   const renderActiveCard = (row: ConnectionProfile) => {
-    const name = row.peer_name || 'Unknown';
+    const name = row.peer_name || c.unknownName;
     const canCall = isCallable(row);
     const voice = theirVoiceText(row);
     const yourVoice = yourVoiceText(row);
@@ -624,7 +617,7 @@ export default function ContactsScreen() {
 
   // ── Previous connection row ────────────────────────────────────────────────
   const renderPreviousRow = (row: ConnectionProfile, isLast: boolean) => {
-    const name = row.peer_name || 'Unknown';
+    const name = row.peer_name || c.unknownName;
     const label = previousLabel(row);
     const busy = busyId === row.connection_id;
     const isBlocked = row.status === 'blocked';
@@ -667,8 +660,8 @@ export default function ContactsScreen() {
   };
 
   // ── Static values for sheets ───────────────────────────────────────────────
-  const sheetName = sheetRow?.peer_name || 'Unknown';
-  const reportName = reportRow?.peer_name || 'Unknown';
+  const sheetName = sheetRow?.peer_name || c.unknownName;
+  const reportName = reportRow?.peer_name || c.unknownName;
   const reportCatLabel = (key: string): string => {
     switch (key) {
       case 'reportCategoryInappropriate': return c.reportCategoryInappropriate;

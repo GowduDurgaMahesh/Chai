@@ -19,7 +19,7 @@ import { getAvatarPublicUrl } from '../services/profile';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
-import { useStrings } from '../localization/LocalizationContext';
+import { useStrings, useLang, getLocaleTag } from '../localization/LocalizationContext';
 import {
   useConnectionStrings, connectionActionError, callStatusLabel, isUnansweredCallStatus,
 } from '../localization/connectionStrings';
@@ -34,10 +34,12 @@ export default function ContactDetailsScreen() {
   const T = useTheme();
   const t = useStrings();
   const c = useConnectionStrings();
+  const { lang } = useLang();
+  const locale = getLocaleTag(lang);
 
   const [conn, setConn]                     = useState<ConnectionProfile | null>(null);
   const [history, setHistory]               = useState<CallHistoryItem[]>([]);
-  const [ringtoneName, setRingtoneName]     = useState('Default');
+  const [ringtoneName, setRingtoneName]     = useState(t.defaultRingtone);
   const [loading, setLoading]               = useState(true);
   const [busy, setBusy]                     = useState<string | null>(null);
 
@@ -49,14 +51,14 @@ export default function ContactDetailsScreen() {
         getConnectionCallHistory(connectionId, 20).catch(() => [] as CallHistoryItem[]),
       ]);
       setConn(row);
-      setRingtoneName(rt ? rt.name : 'Default');
+      setRingtoneName(rt ? rt.name : t.defaultRingtone);
       setHistory(calls);
     } catch (err) {
       console.log('[ContactDetails] Load error:', err);
     } finally {
       setLoading(false);
     }
-  }, [connectionId]);
+  }, [connectionId, t.defaultRingtone]);
 
   useFocusEffect(
     useCallback(() => {
@@ -64,7 +66,7 @@ export default function ContactDetailsScreen() {
     }, [load])
   );
 
-  const name = conn?.peer_name || 'Unknown';
+  const name = conn?.peer_name || c.unknownName;
   const avatarUrl = getAvatarPublicUrl(conn?.peer_avatar_path);
   const avatarColor = useMemo(() => getAvatarColor(name), [name]);
   const canCall = conn ? isCallable(conn) : false;
@@ -84,7 +86,7 @@ export default function ContactDetailsScreen() {
       personaKey: 'friend',
       situation: {
         id: 'custom',
-        label: 'Just wanted to talk to you',
+        label: t.situationJustCalling,
         emoji: '📞',
       },
       moodKey: 'calm',
@@ -93,7 +95,7 @@ export default function ContactDetailsScreen() {
       contactName: name,
       plan,
     });
-  }, [conn, connectionId, name, navigation, c]);
+  }, [conn, connectionId, name, navigation, c, t]);
 
   const runAction = async (key: string, fn: () => Promise<void>, after?: () => void) => {
     if (busy) return;
@@ -174,9 +176,9 @@ export default function ContactDetailsScreen() {
   };
 
   const formatDate = useCallback((dateStr: string) =>
-    new Date(dateStr).toLocaleDateString('en-IN', {
+    new Date(dateStr).toLocaleDateString(locale, {
       day: '2-digit', month: 'short', year: 'numeric',
-    }), []);
+    }), [locale]);
 
   const formatDuration = useCallback((secs: number) => {
     if (!secs) return '0:00';
@@ -272,7 +274,7 @@ export default function ContactDetailsScreen() {
           onPress={() => navigation.goBack()}
           style={S.backBtn}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Go back"
+          accessibilityLabel={t.back}
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
@@ -360,12 +362,12 @@ export default function ContactDetailsScreen() {
               ]}
               onPress={handleCall}
               activeOpacity={0.85}
-              accessibilityLabel={`Call ${name}`}
+              accessibilityLabel={`${t.call} ${name}`}
               accessibilityRole="button"
             >
               <Icon name={ICONS.call} size={20} color="#FFF" />
               <Text style={S.callBtnText} numberOfLines={1}>
-                {canCall ? `Call ${name}` : conn.peer_granted_me_voice ? c.cannotCallNoVoice : c.cannotCallNoGrant}
+                {canCall ? `${t.call} ${name}` : conn.peer_granted_me_voice ? c.cannotCallNoVoice : c.cannotCallNoGrant}
               </Text>
             </TouchableOpacity>
           </View>

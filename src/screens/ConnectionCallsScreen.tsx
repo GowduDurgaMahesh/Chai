@@ -11,7 +11,7 @@ import { useTheme, getAvatarColor } from '../constants/theme';
 import { getConnectionCallHistory, CallHistoryItem } from '../services/connections';
 import { getConnectionSafetyNotices } from '../services/safety';
 import { useSafetyStrings } from '../localization/safetyStrings';
-import { useStrings } from '../localization/LocalizationContext';
+import { useStrings, useLang, getLocaleTag } from '../localization/LocalizationContext';
 import {
   useConnectionStrings, callStatusLabel, isUnansweredCallStatus,
 } from '../localization/connectionStrings';
@@ -20,10 +20,10 @@ import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/res
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ConnectionCalls'>;
 
-function formatWhen(iso: string): string {
+function formatWhen(iso: string, locale: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
+  return `${d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
     `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
@@ -40,6 +40,8 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
   const t = useStrings();
   const c = useConnectionStrings();
   const s = useSafetyStrings();
+  const { lang } = useLang();
+  const locale = getLocaleTag(lang);
 
   const [rows, setRows] = useState<CallHistoryItem[]>([]);
   const [notices, setNotices] = useState<Record<string, boolean>>({});
@@ -72,7 +74,7 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
     useCallback(() => { load(false); }, [load])
   );
 
-  const avatarColor = getAvatarColor(contactName || 'Unknown');
+  const avatarColor = getAvatarColor(contactName || c.unknownName);
   const initials = (contactName || '?').split(' ').filter(Boolean)
     .map(w => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
@@ -182,7 +184,7 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
                   <View style={S.rowInfo}>
                     <Text style={[S.rowTitle, { color: T.textPrimary }]} numberOfLines={1}>{label}</Text>
                     <Text style={[S.rowDate, { color: T.textMuted }]} numberOfLines={1}>
-                      {formatWhen(item.initiated_at)} · {directionLabel}
+                      {formatWhen(item.initiated_at, locale)} · {directionLabel}
                       {voiceOwner ? ` · ${voiceOwner}` : ''}
                     </Text>
                     {safety ? (

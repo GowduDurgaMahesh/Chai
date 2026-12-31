@@ -4,11 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../constants/theme';
 import { signOut } from '../services/supabase';
 import { SPACING, FONT, RADIUS, TOUCH } from '../constants/responsive';
+import { useStrings } from '../localization/LocalizationContext';
 
 // Shown when the signed-in account is permanently blocked. The normal app
 // screens stay closed. Signing out is the only action.
 export default function AccountBlockedScreen() {
   const T = useTheme();
+  const t = useStrings();
   const [busy, setBusy] = useState(false);
 
   const handleSignOut = async () => {
@@ -32,19 +34,19 @@ export default function AccountBlockedScreen() {
       <View style={[S.iconBox, { backgroundColor: T.endRed + '12' }]}>
         <Text style={[S.icon, { color: T.endRed }]}>!</Text>
       </View>
-      <Text style={[S.title, { color: T.textPrimary }]}>Account permanently blocked</Text>
+      <Text style={[S.title, { color: T.textPrimary }]}>{t.accountBlockedTitle}</Text>
       <Text style={[S.message, { color: T.textSecondary }]}>
-        This account received a third safety alert. It is permanently blocked and cannot use Chai again.
+        {t.accountBlockedBody}
       </Text>
       <TouchableOpacity
         style={[S.btn, { borderColor: T.divider, opacity: busy ? 0.6 : 1 }]}
         onPress={handleSignOut}
         disabled={busy}
         accessibilityRole="button"
-        accessibilityLabel="Sign out"
+        accessibilityLabel={t.signOut}
       >
         <Text style={[S.btnText, { color: T.textPrimary }]}>
-          {busy ? 'Signing out...' : 'Sign out'}
+          {busy ? t.signingOutLabel : t.signOut}
         </Text>
       </TouchableOpacity>
     </SafeAreaView>

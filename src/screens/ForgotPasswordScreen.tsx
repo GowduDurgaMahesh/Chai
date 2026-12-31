@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import { resetPassword } from '../services/supabase';
 import { useTheme } from '../constants/theme';
 import { Button, Input, Icon, ICONS } from '../components/ui';
+import { useStrings } from '../localization/LocalizationContext';
 import { SPACING, FONT, RADIUS, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type Step = 'request' | 'sent';
@@ -15,6 +16,7 @@ type Step = 'request' | 'sent';
 export default function ForgotPasswordScreen() {
   const navigation = useNavigation<any>();
   const T = useTheme();
+  const t = useStrings();
 
   const [step, setStep]       = useState<Step>('request');
   const [email, setEmail]     = useState('');
@@ -34,7 +36,7 @@ export default function ForgotPasswordScreen() {
 
   const handleSend = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Enter a valid email address');
+      setError(t.enterValidEmailFirst);
       shake();
       return;
     }
@@ -44,7 +46,7 @@ export default function ForgotPasswordScreen() {
       await resetPassword(email.trim().toLowerCase());
       setStep('sent');
     } catch (err: any) {
-      setError(err.message || 'Something went wrong. Please try again.');
+      setError(err.message || t.somethingWentWrong);
       shake();
     } finally {
       setLoading(false);
@@ -66,18 +68,17 @@ export default function ForgotPasswordScreen() {
           <View style={[S.successIconBox, { backgroundColor: T.answerGreen + '18' }]}>
             <Icon name={ICONS.check} size={36} color={T.answerGreen} />
           </View>
-          <Text style={[S.successTitle, { color: T.textPrimary }]}>Check your email</Text>
+          <Text style={[S.successTitle, { color: T.textPrimary }]}>{t.checkYourEmail}</Text>
           <Text style={[S.successBody, { color: T.textSecondary }]}>
-            We sent a password reset link to{'\n'}
-            <Text style={{ color: T.textPrimary, fontWeight: '600' }}>{email}</Text>
+            {t.resetLinkSentTo(email)}
           </Text>
           <View style={S.successActions}>
             <Button
-              label="Back to Sign In"
+              label={t.backToSignInLink}
               onPress={() => navigation.navigate('Login')}
             />
             <Button
-              label="Try another email"
+              label={t.tryAnotherEmail}
               variant="outline"
               onPress={() => { setStep('request'); setEmail(''); setError(''); }}
             />
@@ -104,11 +105,11 @@ export default function ForgotPasswordScreen() {
           onPress={() => navigation.goBack()}
           style={S.backBtn}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Go back"
+          accessibilityLabel={t.back}
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
-        <Text style={[S.headerTitle, { color: T.textPrimary }]}>Reset Password</Text>
+        <Text style={[S.headerTitle, { color: T.textPrimary }]}>{t.resetPasswordTitle}</Text>
         <View style={S.backBtn} />
       </View>
 
@@ -121,9 +122,9 @@ export default function ForgotPasswordScreen() {
           <View style={[S.lockBox, { backgroundColor: T.answerGreen + '18' }]}>
             <Icon name={ICONS.lock} size={32} color={T.answerGreen} />
           </View>
-          <Text style={[S.title, { color: T.textPrimary }]}>Forgot your password?</Text>
+          <Text style={[S.title, { color: T.textPrimary }]}>{t.forgotYourPassword}</Text>
           <Text style={[S.subtitle, { color: T.textSecondary }]}>
-            Enter your email and we'll send you a reset link.
+            {t.enterEmailForReset}
           </Text>
         </View>
 
@@ -134,7 +135,7 @@ export default function ForgotPasswordScreen() {
           <Input
             value={email}
             onChangeText={v => { setEmail(v); setError(''); }}
-            placeholder="Email address"
+            placeholder={t.emailPlaceholder}
             keyboardType="email-address"
             autoCapitalize="none"
             returnKeyType="done"
@@ -143,7 +144,7 @@ export default function ForgotPasswordScreen() {
             autoFocus
           />
           <Button
-            label="Send Reset Link"
+            label={t.sendResetLink}
             onPress={handleSend}
             loading={loading}
             disabled={loading}
@@ -154,11 +155,11 @@ export default function ForgotPasswordScreen() {
             style={S.backToLogin}
             onPress={() => navigation.navigate('Login')}
             hitSlop={HIT_SLOP}
-            accessibilityLabel="Back to Sign In"
+            accessibilityLabel={t.backToSignInLink}
           >
             <Icon name={ICONS.back} size={14} color={T.blue} />
             <Text style={[S.backToLoginText, { color: T.blue }]}>
-              Back to Sign In
+              {t.backToSignInLink}
             </Text>
           </TouchableOpacity>
         </Animated.View>

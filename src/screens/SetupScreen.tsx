@@ -7,7 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-import { MOODS, SITUATIONS, CALL_TYPES, CallTypeKey, Situation } from '../constants/callConfig';
+import {
+  MOODS, SITUATIONS, CALL_TYPES, CallTypeKey, Situation,
+  getMoodLabel, getSituationLabel, getCallTypeLabel, getCallTypeDescription,
+} from '../constants/callConfig';
 import { useTheme, getAvatarColor } from '../constants/theme';
 import {
   getMyConnections, isCallable, getMyPlan, ConnectionProfile,
@@ -16,12 +19,14 @@ import { getAvatarPublicUrl } from '../services/profile';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
 import { useConnectionStrings } from '../localization/connectionStrings';
+import { useStrings } from '../localization/LocalizationContext';
 
 type SetupNav = NativeStackNavigationProp<RootStackParamList, 'Setup'>;
 
 export default function SetupScreen() {
   const navigation = useNavigation<SetupNav>();
   const T = useTheme();
+  const t = useStrings();
   const c = useConnectionStrings();
 
   const [contacts, setContacts] = useState<ConnectionProfile[]>([]);
@@ -81,7 +86,7 @@ export default function SetupScreen() {
       moodKey: selectedMood,
       callType: selectedCallType,
       connectionId: selected.connection_id,
-      contactName: selected.peer_name || 'Unknown',
+      contactName: selected.peer_name || c.unknownName,
       plan,
     });
   };
@@ -112,7 +117,7 @@ export default function SetupScreen() {
           onPress={() => navigation.goBack()}
           hitSlop={HIT_SLOP}
           style={S.headerBtn}
-          accessibilityLabel="Close"
+          accessibilityLabel={t.close}
         >
           <Icon name={ICONS.close} size={22} color={T.textPrimary} />
         </TouchableOpacity>
@@ -156,7 +161,7 @@ export default function SetupScreen() {
           >
             {contacts.map(contact => {
               const isSelected = selected?.connection_id === contact.connection_id;
-              const name = contact.peer_name || 'Unknown';
+              const name = contact.peer_name || c.unknownName;
               const color = getAvatarColor(name);
               const avatarUrl = getAvatarPublicUrl(contact.peer_avatar_path);
               const canCall = isCallable(contact);
@@ -206,7 +211,7 @@ export default function SetupScreen() {
         )}
 
         {/* SITUATION */}
-        <Text style={[S.sectionTitle, { color: T.textSecondary }]}>SITUATION</Text>
+        <Text style={[S.sectionTitle, { color: T.textSecondary }]}>{t.situationLabel}</Text>
         <View style={S.situationGrid}>
           {SITUATIONS.map(situation => {
             const isSelected = selectedSituation.id === situation.id;
@@ -230,7 +235,7 @@ export default function SetupScreen() {
                   style={[S.situationText, { color: isSelected ? T.answerGreen : T.textPrimary }]}
                   numberOfLines={1}
                 >
-                  {situation.label}
+                  {getSituationLabel(situation.id, t)}
                 </Text>
               </TouchableOpacity>
             );
@@ -238,7 +243,7 @@ export default function SetupScreen() {
         </View>
 
         {/* MOOD */}
-        <Text style={[S.sectionTitle, { color: T.textSecondary }]}>MOOD</Text>
+        <Text style={[S.sectionTitle, { color: T.textSecondary }]}>{t.moodSection}</Text>
         <View style={S.chipWrap}>
           {Object.values(MOODS).map(mood => {
             const isSelected = selectedMood === mood.key;
@@ -259,7 +264,7 @@ export default function SetupScreen() {
               >
                 <Text style={S.moodEmoji}>{mood.emoji}</Text>
                 <Text style={[S.moodLabel, { color: isSelected ? T.answerGreen : T.textPrimary }]}>
-                  {mood.label}
+                  {getMoodLabel(mood.key as keyof typeof MOODS, t)}
                 </Text>
               </TouchableOpacity>
             );
@@ -267,7 +272,7 @@ export default function SetupScreen() {
         </View>
 
         {/* CALL TYPE */}
-        <Text style={[S.sectionTitle, { color: T.textSecondary }]}>CALL TYPE</Text>
+        <Text style={[S.sectionTitle, { color: T.textSecondary }]}>{t.callTypeSection}</Text>
         <View style={S.callTypeRow}>
           {(Object.entries(CALL_TYPES) as [CallTypeKey, typeof CALL_TYPES[CallTypeKey]][]).map(
             ([key, ct]) => {
@@ -292,13 +297,13 @@ export default function SetupScreen() {
                     style={[S.callTypeLabel, { color: isSelected ? T.answerGreen : T.textPrimary }]}
                     numberOfLines={1}
                   >
-                    {ct.label}
+                    {getCallTypeLabel(key, t)}
                   </Text>
                   <Text
                     style={[S.callTypeDesc, { color: T.textSecondary }]}
                     numberOfLines={2}
                   >
-                    {ct.description}
+                    {getCallTypeDescription(key, t)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -321,7 +326,7 @@ export default function SetupScreen() {
           {selected && (
             <View style={[
               S.callerPreview,
-              { backgroundColor: getAvatarColor(selected.peer_name || 'Unknown') },
+              { backgroundColor: getAvatarColor(selected.peer_name || c.unknownName) },
             ]}>
               <Text style={S.callerPreviewText}>
                 {(selected.peer_name || '?').charAt(0).toUpperCase()}
@@ -335,13 +340,13 @@ export default function SetupScreen() {
             ]}
             onPress={handleStartCall}
             activeOpacity={0.85}
-            accessibilityLabel={selected ? `Call ${selected.peer_name || 'Unknown'}` : c.connectionsTitle}
+            accessibilityLabel={selected ? `${t.call} ${selected.peer_name || c.unknownName}` : c.connectionsTitle}
             accessibilityRole="button"
           >
             <Icon name={ICONS.call} size={18} color="#FFF" />
             <Text style={S.callButtonText} numberOfLines={1}>
               {selected
-                ? selectedReason ? c.voiceNotShared : `Call ${selected.peer_name || 'Unknown'}`
+                ? selectedReason ? c.voiceNotShared : `${t.call} ${selected.peer_name || c.unknownName}`
                 : c.setupNoConnections}
             </Text>
           </TouchableOpacity>

@@ -18,9 +18,9 @@ import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/res
 import { SHADOW } from '../constants/design';
 import { useFabMount } from '../utils/animations';
 import { SkeletonCallRow, SkeletonQuickDial, OfflineState, Icon, ICONS } from '../components/ui';
-import { useStrings } from '../localization/LocalizationContext';
+import { useStrings, useLang, getLocaleTag, Strings } from '../localization/LocalizationContext';
 import {
-  useConnectionStrings, callStatusLabel, isUnansweredCallStatus,
+  useConnectionStrings, callStatusLabel, isUnansweredCallStatus, ConnectionStrings,
 } from '../localization/connectionStrings';
 
 type HomeNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
@@ -59,9 +59,14 @@ function getGreetingKey(): 'morning' | 'afternoon' | 'evening' | 'night' {
   return 'night';
 }
 
-function mapHistory(history: CallHistoryItem[]): CallRecord[] {
+function mapHistory(
+  history: CallHistoryItem[],
+  cs: ConnectionStrings,
+  t: Strings,
+  locale: string,
+): CallRecord[] {
   return history.map((c, i) => {
-    const name = c.peer_name || 'Unknown';
+    const name = c.peer_name || cs.unknownName;
     const initials = name.split(' ').filter(Boolean)
       .map((w: string) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
     const callDate = new Date(c.initiated_at);
@@ -70,9 +75,9 @@ function mapHistory(history: CallHistoryItem[]): CallRecord[] {
     yesterday.setDate(yesterday.getDate() - 1);
     const isToday = callDate.toDateString() === today.toDateString();
     const isYesterday = callDate.toDateString() === yesterday.toDateString();
-    const group = isToday ? 'Today'
-      : isYesterday ? 'Yesterday'
-        : callDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+    const group = isToday ? t.today
+      : isYesterday ? t.yesterday
+        : callDate.toLocaleDateString(locale, { day: '2-digit', month: 'short' });
     const secs = c.duration_seconds ?? 0;
     const dur = secs > 0
       ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
@@ -87,7 +92,7 @@ function mapHistory(history: CallHistoryItem[]): CallRecord[] {
       type: bad ? 'missed' : c.direction === 'incoming' ? 'incoming' : 'outgoing',
       status: c.status,
       dur,
-      time: callDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      time: callDate.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
       group,
     };
   });
@@ -98,6 +103,8 @@ export default function HomeScreen() {
   const T = useTheme();
   const t = useStrings();
   const c = useConnectionStrings();
+  const { lang } = useLang();
+  const locale = getLocaleTag(lang);
 
   const [calls,           setCalls]           = useState<CallRecord[]>([]);
   const [quickDial,       setQuickDial]       = useState<QuickContact[]>([]);
@@ -167,7 +174,7 @@ export default function HomeScreen() {
         .filter(row => row.status === 'active')
         .slice(0, 5);
       setQuickDial(active.map(row => {
-        const name = row.peer_name || 'Unknown';
+        const name = row.peer_name || c.unknownName;
         return {
           connectionId: row.connection_id,
           name,
@@ -188,7 +195,7 @@ export default function HomeScreen() {
       setError('');
       setIsOffline(false);
       const history = await getCallHistory(50);
-      setCalls(mapHistory(history));
+      setCalls(mapHistory(history, c, t, locale));
     } catch (err: any) {
       const msg = err?.message || '';
       if (msg.includes('network') || msg.includes('fetch') || msg.includes('connect')) {
@@ -223,7 +230,7 @@ export default function HomeScreen() {
       personaKey:  'friend',
       situation: {
         id:    'custom',
-        label: 'Just wanted to talk to you',
+        label: t.situationJustCalling,
         emoji: '📞',
       },
       moodKey:      'calm',
@@ -232,7 +239,7 @@ export default function HomeScreen() {
       contactName:  contact.name,
       plan,
     });
-  }, [navigation]);
+  }, [navigation, t]);
 
   const filteredCalls = searchQuery
     ? calls.filter(item => item.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -376,7 +383,7 @@ export default function HomeScreen() {
                     style={S.qdItem}
                     onPress={() => handleQuickCall(contact)}
                     activeOpacity={0.75}
-                    accessibilityLabel={`Call ${contact.name}`}
+                    accessibilityLabel={`${t.call} ${contact.name}`}
                   >
                     <View style={[S.qdAvatar, { backgroundColor: contact.color }]}>
                       {contact.avatarUrl ? (

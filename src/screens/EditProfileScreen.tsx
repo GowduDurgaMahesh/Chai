@@ -90,7 +90,7 @@ export default function EditProfileScreen() {
         setVoiceStateValue('none');
       }
     } catch (err: any) {
-      Alert.alert(t.error || 'Error', err?.message || p.profileLoadFailed);
+      Alert.alert(t.error, err?.message || p.profileLoadFailed);
     } finally {
       setLoading(false);
     }
@@ -287,7 +287,7 @@ export default function EditProfileScreen() {
           onPress={() => navigation.goBack()}
           style={S.headerBtn}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Go back"
+          accessibilityLabel={t.back}
         >
           <Icon name={ICONS.back} size={22} color={T.textPrimary} />
         </TouchableOpacity>
@@ -297,7 +297,7 @@ export default function EditProfileScreen() {
           style={S.headerBtnRight}
           disabled={saving}
           hitSlop={HIT_SLOP}
-          accessibilityLabel="Save profile"
+          accessibilityLabel={t.save}
         >
           <Text style={[S.saveText, { color: saving ? T.textMuted : T.answerGreen }]}>
             {saving ? p.savingVoice : t.save}
@@ -380,7 +380,7 @@ export default function EditProfileScreen() {
               label={p.emailLabel}
               value={email}
               onChangeText={() => {}}
-              placeholder="Email"
+              placeholder={t.emailPlaceholder}
               editable={false}
             />
 

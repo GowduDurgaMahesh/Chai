@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../constants/theme';
 import { SPACING, FONT, RADIUS, TOUCH, rw, rh, rs } from '../constants/responsive';
 import { DUR, EASE, usePressScale } from '../utils/animations';
+import { useStrings } from '../localization/LocalizationContext';
 
 const { width: SW, height: SH } = Dimensions.get('window');
 
@@ -24,49 +25,25 @@ interface Slide {
   body:   string;
 }
 
-const SLIDES: Slide[] = [
-  {
-    id:     '1',
-    icon:   'mic-outline',
-    bg:     '#EAF5EE',
-    accent: '#16A34A',
-    label:  'VOICE AI',
-    title:  'Real Conversations,\nReal Feelings',
-    body:   'Talk to AI with a natural, friendly voice that feels personal.',
-  },
-  {
-    id:     '2',
-    icon:   'radio-outline',
-    bg:     '#EBF1FB',
-    accent: '#3B82F6',
-    label:  'AI VOICE',
-    title:  'Built-In\nAI Voice',
-    body:   'Calls use a built-in AI voice. You can preview your own voice in My Voice.',
-  },
-  {
-    id:     '3',
-    icon:   'bulb-outline',
-    bg:     '#FEF3C7',
-    accent: '#D97706',
-    label:  'LEARN',
-    title:  'Learns How\nYou Connect',
-    body:   'Every conversation teaches Chai to feel more personal.',
-  },
-  {
-    id:     '4',
-    icon:   'options-outline',
-    bg:     '#F3F0FF',
-    accent: '#7C3AED',
-    label:  'CONTROL',
-    title:  'You Set\nthe Scene',
-    body:   'Choose mood, situation, and who calls you.',
-  },
+const SLIDE_BASES: Omit<Slide, 'label' | 'title' | 'body'>[] = [
+  { id: '1', icon: 'mic-outline',     bg: '#EAF5EE', accent: '#16A34A' },
+  { id: '2', icon: 'radio-outline',   bg: '#EBF1FB', accent: '#3B82F6' },
+  { id: '3', icon: 'bulb-outline',    bg: '#FEF3C7', accent: '#D97706' },
+  { id: '4', icon: 'options-outline', bg: '#F3F0FF', accent: '#7C3AED' },
 ];
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function OnboardingScreen() {
   const navigation = useNavigation<any>();
   const T          = useTheme();
+  const t          = useStrings();
+
+  const slides: Slide[] = [
+    { ...SLIDE_BASES[0], label: t.slide1Label, title: t.slide1Title, body: t.slide1Body },
+    { ...SLIDE_BASES[1], label: t.slide2Label, title: t.slide2Title, body: t.slide2Body },
+    { ...SLIDE_BASES[2], label: t.slide3Label, title: t.slide3Title, body: t.slide3Body },
+    { ...SLIDE_BASES[3], label: t.slide4Label, title: t.slide4Title, body: t.slide4Body },
+  ];
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
@@ -113,7 +90,7 @@ export default function OnboardingScreen() {
   };
 
   const handleNext = () => {
-    if (currentIndex < SLIDES.length - 1) {
+    if (currentIndex < slides.length - 1) {
       const next = currentIndex + 1;
       flatListRef.current?.scrollToIndex({ index: next, animated: true });
       setCurrentIndex(next);
@@ -123,7 +100,7 @@ export default function OnboardingScreen() {
     }
   };
 
-  const slide = SLIDES[currentIndex];
+  const slide = slides[currentIndex];
 
   return (
     <SafeAreaView
@@ -136,13 +113,13 @@ export default function OnboardingScreen() {
         onPress={finishOnboarding}
         hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
       >
-        <Text style={[styles.skipText, { color: slide.accent }]}>Skip</Text>
+        <Text style={[styles.skipText, { color: slide.accent }]}>{t.skip}</Text>
       </TouchableOpacity>
 
       {/* Slides */}
       <Animated.FlatList
         ref={flatListRef}
-        data={SLIDES}
+        data={slides}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -194,7 +171,7 @@ export default function OnboardingScreen() {
       ]}>
         {/* Dots */}
         <View style={styles.dotsRow}>
-          {SLIDES.map((_, i) => {
+          {slides.map((_, i) => {
             const dotWidth = scrollX.interpolate({
               inputRange:  [(i - 1) * SW, i * SW, (i + 1) * SW],
               outputRange: [rs(6), rs(22), rs(6)],
@@ -231,7 +208,7 @@ export default function OnboardingScreen() {
             { transform: [{ scale: btnScale }] },
           ]}>
             <Text style={styles.ctaBtnText}>
-              {currentIndex === SLIDES.length - 1 ? 'Get Started' : 'Continue'}
+              {currentIndex === slides.length - 1 ? t.getStarted : t.continueBtn}
             </Text>
           </Animated.View>
         </TouchableOpacity>

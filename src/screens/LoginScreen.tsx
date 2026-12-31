@@ -12,16 +12,17 @@ import { signIn } from '../services/supabase';
 import { performGoogleSignIn } from '../services/googleAuth';
 import { useTheme } from '../constants/theme';
 import { Button, Input, Icon, ICONS } from '../components/ui';
+import { useStrings, Strings } from '../localization/LocalizationContext';
 import { SPACING, FONT, RADIUS, HIT_SLOP, rs, rw } from '../constants/responsive';
 
 type LoginNav = NativeStackNavigationProp<RootStackParamList, 'Login'>;
 
-function validate(email: string, password: string) {
+function validate(email: string, password: string, t: Strings) {
   const errors: Record<string, string> = {};
-  if (!email.trim()) errors.email = 'Email is required';
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address';
-  if (!password) errors.password = 'Password is required';
-  else if (password.length < 6) errors.password = 'Password must be at least 6 characters';
+  if (!email.trim()) errors.email = t.emailRequired;
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = t.enterValidEmail;
+  if (!password) errors.password = t.passwordRequired;
+  else if (password.length < 6) errors.password = t.passwordTooShort6;
   return errors;
 }
 
@@ -31,6 +32,7 @@ export default function LoginScreen() {
   // Set when a recipient opens a Share Contact link and is not signed in yet.
   const pendingToken = route.params?.pendingToken;
   const T = useTheme();
+  const t = useStrings();
   const passwordRef = useRef<RNTextInput>(null);
 
   const [email, setEmail] = useState('');
@@ -54,7 +56,7 @@ export default function LoginScreen() {
 
   const handleSignIn = async () => {
     setApiError('');
-    const errs = validate(email, password);
+    const errs = validate(email, password, t);
     if (Object.keys(errs).length) { setErrors(errs); shake(); return; }
     setErrors({});
     setLoading(true);
@@ -64,8 +66,8 @@ export default function LoginScreen() {
       else navigation.replace('Home');
     } catch (err: any) {
       const msg = err.message?.includes('Invalid')
-        ? 'Incorrect email or password'
-        : err.message || 'Sign in failed. Please try again.';
+        ? t.incorrectCredentials
+        : err.message || t.signInFailedMsg;
       setApiError(msg);
       shake();
     } finally {
@@ -83,7 +85,7 @@ export default function LoginScreen() {
         else navigation.replace('Home');
       }
     } catch (err: any) {
-      setApiError(err.message || 'Google sign-in failed. Please try again.');
+      setApiError(err.message || t.googleFailed);
     } finally {
       setGoogleLoading(false);
     }
@@ -110,8 +112,8 @@ export default function LoginScreen() {
             <View style={[S.logoCircle, { backgroundColor: T.answerGreen }]}>
               <Text style={S.logoText}>chai</Text>
             </View>
-            <Text style={[S.headline, { color: T.textPrimary }]}>Welcome back</Text>
-            <Text style={[S.subline, { color: T.textSecondary }]}>Sign in to continue</Text>
+            <Text style={[S.headline, { color: T.textPrimary }]}>{t.welcomeBack}</Text>
+            <Text style={[S.subline, { color: T.textSecondary }]}>{t.signInToAccount}</Text>
           </View>
 
           {/* API Error Banner */}
@@ -127,7 +129,7 @@ export default function LoginScreen() {
             <Input
               value={email}
               onChangeText={v => { setEmail(v); clearError('email'); }}
-              placeholder="Email address"
+              placeholder={t.emailPlaceholder}
               keyboardType="email-address"
               returnKeyType="next"
               onSubmitEditing={() => passwordRef.current?.focus()}
@@ -137,7 +139,7 @@ export default function LoginScreen() {
             <Input
               value={password}
               onChangeText={v => { setPassword(v); clearError('password'); }}
-              placeholder="Password"
+              placeholder={t.passwordPlaceholder}
               secure
               returnKeyType="done"
               onSubmitEditing={handleSignIn}
@@ -149,11 +151,11 @@ export default function LoginScreen() {
               style={S.forgotRow}
               hitSlop={HIT_SLOP}
             >
-              <Text style={[S.forgotText, { color: T.blue }]}>Forgot password?</Text>
+              <Text style={[S.forgotText, { color: T.blue }]}>{t.forgotPasswordLink}</Text>
             </TouchableOpacity>
 
             <Button
-              label="Sign In"
+              label={t.signInBtn}
               onPress={handleSignIn}
               loading={loading}
               disabled={loading || googleLoading}
@@ -162,7 +164,7 @@ export default function LoginScreen() {
             {/* Divider */}
             <View style={S.divider}>
               <View style={[S.dividerLine, { backgroundColor: T.divider }]} />
-              <Text style={[S.dividerText, { color: T.textMuted }]}>or</Text>
+              <Text style={[S.dividerText, { color: T.textMuted }]}>{t.orLabel}</Text>
               <View style={[S.dividerLine, { backgroundColor: T.divider }]} />
             </View>
 
@@ -173,14 +175,14 @@ export default function LoginScreen() {
               onPress={handleGoogleSignIn}
               activeOpacity={0.85}
               disabled={loading || googleLoading}
-              accessibilityLabel="Continue with Google"
+              accessibilityLabel={t.continueWithGoogle}
               accessibilityRole="button"
             >
               <View style={S.googleIconBox}>
                 <Text style={S.googleG}>G</Text>
               </View>
               <Text style={[S.googleBtnText, { color: T.textPrimary }]}>
-                Continue with Google
+                {t.continueWithGoogle}
               </Text>
             </TouchableOpacity>
 
@@ -191,22 +193,22 @@ export default function LoginScreen() {
               hitSlop={HIT_SLOP}
             >
               <Text style={[S.signUpText, { color: T.textSecondary }]}>
-                Don't have an account?{'  '}
-                <Text style={{ color: T.answerGreen, fontWeight: '700' }}>Create account</Text>
+                {t.noAccount}{'  '}
+                <Text style={{ color: T.answerGreen, fontWeight: '700' }}>{t.createAccountLink}</Text>
               </Text>
             </TouchableOpacity>
           </Animated.View>
 
           {/* Terms */}
           <View style={S.terms}>
-            <Text style={[S.termsText, { color: T.textMuted }]}>By continuing, you agree to our </Text>
+            <Text style={[S.termsText, { color: T.textMuted }]}>{t.bySigningIn} </Text>
             <View style={S.termsLinks}>
               <TouchableOpacity onPress={() => navigation.navigate('Terms')} hitSlop={HIT_SLOP}>
-                <Text style={[S.termsLink, { color: T.blue }]}>Terms</Text>
+                <Text style={[S.termsLink, { color: T.blue }]}>{t.termsShort}</Text>
               </TouchableOpacity>
-              <Text style={[S.termsText, { color: T.textMuted }]}> and </Text>
+              <Text style={[S.termsText, { color: T.textMuted }]}> {t.andWord} </Text>
               <TouchableOpacity onPress={() => navigation.navigate('Privacy')} hitSlop={HIT_SLOP}>
-                <Text style={[S.termsLink, { color: T.blue }]}>Privacy Policy</Text>
+                <Text style={[S.termsLink, { color: T.blue }]}>{t.privacyTitle}</Text>
               </TouchableOpacity>
             </View>
           </View>

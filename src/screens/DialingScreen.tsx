@@ -7,12 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, getAvatarColor } from '../constants/theme';
-import { PERSONAS } from '../constants/callConfig';
+import { PERSONAS, getPersonaLabel } from '../constants/callConfig';
 import { SPACING, FONT, RADIUS, TOUCH, SCREEN_W, rw, rs } from '../constants/responsive';
 import { Icon, ICONS } from '../components/ui';
 import { useRingtone } from '../hooks/useRingtone';
 import { startConnectionCall, endConnectionCall } from '../services/connections';
 import { useConnectionStrings, callErrorMessage } from '../localization/connectionStrings';
+import { useStrings } from '../localization/LocalizationContext';
 
 type DialingRouteProp = RouteProp<RootStackParamList, 'Dialing'>;
 
@@ -23,6 +24,7 @@ const CTRL_BTN = Math.min(rw(60), SCREEN_W * 0.15);
 export default function DialingScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<DialingRouteProp>();
+  const t = useStrings();
   const c = useConnectionStrings();
   const {
     personaKey, situation, moodKey, callType,
@@ -101,7 +103,7 @@ export default function DialingScreen() {
         if (!active) return;
         await ringtone.stop();
         Alert.alert(c.newCallTitle, callErrorMessage(err?.code, c), [
-          { text: 'OK', onPress: () => navigation.goBack() },
+          { text: t.ok, onPress: () => navigation.goBack() },
         ]);
       }
     }
@@ -162,7 +164,7 @@ export default function DialingScreen() {
           { backgroundColor: T.answerGreen, opacity: statusDotAnim },
         ]} />
         <Text style={[S.statusText, { color: T.callTextMuted }]}>
-          {starting ? 'Calling' : 'Connecting'}
+          {starting ? c.callStatusInitiated : c.callStatusConnecting}
         </Text>
       </View>
 
@@ -191,7 +193,7 @@ export default function DialingScreen() {
           {displayName}
         </Text>
         <Text style={[S.contactSub, { color: T.callTextMuted }]} numberOfLines={1}>
-          {persona.label}
+          {getPersonaLabel(personaKey, t)}
         </Text>
       </View>
 
@@ -199,9 +201,9 @@ export default function DialingScreen() {
       <View style={S.controlsSection}>
         <View style={S.controlRow}>
           {[
-            { icon: ICONS.mic,     label: 'Mute' },
-            { icon: ICONS.speaker, label: 'Speaker' },
-            { icon: ICONS.keypad,  label: 'Keypad' },
+            { icon: ICONS.mic,     label: t.muteLabel },
+            { icon: ICONS.speaker, label: t.speakerLabel },
+            { icon: ICONS.keypad,  label: t.keypadLabel },
           ].map(item => (
             <View key={item.label} style={S.controlItem}>
               <View style={[S.controlBtn, {
@@ -220,7 +222,7 @@ export default function DialingScreen() {
             style={[S.endCallBtn, { backgroundColor: T.endRed, shadowColor: T.endRed }]}
             onPress={handleEndDuringDialing}
             activeOpacity={0.85}
-            accessibilityLabel="End call"
+            accessibilityLabel={t.endCallLabel}
             accessibilityRole="button"
           >
             <Icon
@@ -230,7 +232,7 @@ export default function DialingScreen() {
               style={{ transform: [{ rotate: '135deg' }] }}
             />
           </TouchableOpacity>
-          <Text style={[S.endCallLabel, { color: T.callTextMuted }]}>End</Text>
+          <Text style={[S.endCallLabel, { color: T.callTextMuted }]}>{t.endWord}</Text>
         </View>
       </View>
     </SafeAreaView>

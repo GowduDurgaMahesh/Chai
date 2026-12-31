@@ -10,18 +10,18 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../constants/theme';
 import { getMySafetyAlerts, submitSafetyAppeal, MySafetyAlert } from '../services/safety';
-import { useStrings } from '../localization/LocalizationContext';
+import { useStrings, useLang, getLocaleTag } from '../localization/LocalizationContext';
 import { useSafetyStrings } from '../localization/safetyStrings';
 import { Icon, ICONS } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SafetyAlerts'>;
 
-function formatWhen(iso: string | null): string {
+function formatWhen(iso: string | null, locale: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
+  return `${d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
     `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
@@ -29,6 +29,8 @@ export default function SafetyAlertsScreen({ navigation }: Props) {
   const T = useTheme();
   const t = useStrings();
   const s = useSafetyStrings();
+  const { lang } = useLang();
+  const locale = getLocaleTag(lang);
 
   const [alerts, setAlerts] = useState<MySafetyAlert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -211,7 +213,7 @@ export default function SafetyAlertsScreen({ navigation }: Props) {
                       <View style={S.headInfo}>
                         <Text style={[S.cardTitle, { color: T.textPrimary }]}>{s.alertTitle}</Text>
                         <Text style={[S.cardDate, { color: T.textMuted }]} numberOfLines={1}>
-                          {formatWhen(alert.created_at)}
+                          {formatWhen(alert.created_at, locale)}
                         </Text>
                       </View>
                       <View style={[S.stateBadge, { backgroundColor: color + '16' }]}>
