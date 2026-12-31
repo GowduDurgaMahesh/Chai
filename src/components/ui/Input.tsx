@@ -3,6 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity,
   StyleSheet, ViewStyle, KeyboardTypeOptions,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../constants/theme';
 import { TYPE, SPACE, ROUND, SIZE, HIT } from '../../constants/design';
 
@@ -92,9 +93,11 @@ export default function Input({
             style={styles.rightBtn}
             hitSlop={HIT}
           >
-            <Text style={[styles.eyeIcon, { color: T.textMuted }]}>
-              {showSecure ? '🙈' : '👁️'}
-            </Text>
+            <Ionicons
+              name={showSecure ? 'eye-off-outline' : 'eye-outline'}
+              size={20}
+              color={T.textMuted}
+            />
           </TouchableOpacity>
         )}
 
@@ -150,7 +153,6 @@ const styles = StyleSheet.create({
     padding: SPACE[1],
     marginLeft: SPACE[2],
   },
-  eyeIcon: { fontSize: TYPE.size.lg },
   errorText: {
     fontSize: TYPE.size.xs,
     marginTop: SPACE[1],

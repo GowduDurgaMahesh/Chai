@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet,
-  StatusBar, RefreshControl, ActivityIndicator, Alert,
+  StatusBar, RefreshControl, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -11,7 +11,7 @@ import { useTheme } from '../constants/theme';
 import { getConnectionCallSummaries, deleteCallSummary, CallSummaryItem } from '../services/connections';
 import { useStrings, useLang, getLocaleTag } from '../localization/LocalizationContext';
 import { useConnectionStrings } from '../localization/connectionStrings';
-import { Icon, ICONS } from '../components/ui';
+import { Icon, ICONS, Skeleton, SkeletonSummaryCard, ErrorState, EmptyState } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ConnectionSummaries'>;
@@ -21,7 +21,7 @@ function formatDay(iso: string | null, locale: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   return `${d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
-    `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    `${d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 export default function ConnectionSummariesScreen({ route, navigation }: Props) {
@@ -83,34 +83,31 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
       </View>
 
       {loading ? (
-        <View style={S.stateWrap}>
-          <ActivityIndicator size="large" color={T.answerGreen} />
-        </View>
+        <ScrollView style={S.list} contentContainerStyle={S.listPad} showsVerticalScrollIndicator={false}>
+          <View style={[S.privacyNote, { backgroundColor: T.surface }]}>
+            <Skeleton width={14} height={14} radius={7} />
+            <Skeleton width="65%" height={12} />
+          </View>
+          {[1, 2].map(i => (
+            <View key={i} style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
+              <SkeletonSummaryCard />
+            </View>
+          ))}
+        </ScrollView>
       ) : error ? (
-        <View style={S.stateWrap}>
-          <View style={[S.stateIconBox, { backgroundColor: T.endRed + '12' }]}>
-            <Icon name={ICONS.warning} size={30} color={T.endRed} />
-          </View>
-          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.requestFailed}</Text>
-          <Text style={[S.stateMsg, { color: T.textMuted }]}>{c.loadFailedHint}</Text>
-          <TouchableOpacity
-            style={[S.stateBtn, { backgroundColor: T.answerGreen }]}
-            onPress={() => load(false)}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={t.retry}
-          >
-            <Text style={S.stateBtnText}>{t.retry}</Text>
-          </TouchableOpacity>
-        </View>
+        <ErrorState
+          title={c.requestFailed}
+          message={c.loadFailedHint}
+          onRetry={() => load(false)}
+          style={S.stateFlex}
+        />
       ) : rows.length === 0 ? (
-        <View style={S.stateWrap}>
-          <View style={[S.stateIconBox, { backgroundColor: T.surface }]}>
-            <Icon name={ICONS.document} size={30} color={T.textMuted} />
-          </View>
-          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.callSummariesEmpty}</Text>
-          <Text style={[S.stateMsg, { color: T.textMuted }]}>{c.callSummariesEmptyHint}</Text>
-        </View>
+        <EmptyState
+          iconName={ICONS.document}
+          title={c.callSummariesEmpty}
+          message={c.callSummariesEmptyHint}
+          style={S.stateFlex}
+        />
       ) : (
         <ScrollView
           style={S.list}
@@ -155,7 +152,9 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
                 <View style={S.metaRow}>
                   <Text style={[S.metaLabel, { color: T.textMuted }]}>{c.callSummaryMood}</Text>
                   <View style={[S.chip, { backgroundColor: T.surface }]}>
-                    <Text style={[S.chipText, { color: T.textSecondary }]}>{item.mood_detected}</Text>
+                    <Text style={[S.chipText, { color: T.textSecondary }]}>
+                      {item.mood_detected.charAt(0).toUpperCase() + item.mood_detected.slice(1)}
+                    </Text>
                   </View>
                 </View>
               ) : null}
@@ -201,6 +200,9 @@ export default function ConnectionSummariesScreen({ route, navigation }: Props) 
 
               <TouchableOpacity
                 style={[S.deleteBtn, { borderColor: T.endRed + '40' }]}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={t.delete_}
                 onPress={() => {
                   Alert.alert(c.deleteSummaryTitle, c.deleteSummaryMsg, [
                     { text: t.cancel, style: 'cancel' },
@@ -235,9 +237,10 @@ const S = StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
+    borderBottomWidth: 1, minHeight: TOUCH.lg,
   },
-  headerSide: { width: TOUCH.sm, alignItems: 'center', justifyContent: 'center' },
+  headerSide: { width: TOUCH.md, alignItems: 'flex-start', justifyContent: 'center' },
   headerCenter: { flex: 1, alignItems: 'center' },
   headerTitle: { fontSize: FONT.lg, fontWeight: '600', letterSpacing: -0.2 },
   headerSub: { fontSize: FONT.xs, marginTop: rs(1) },
@@ -284,23 +287,9 @@ const S = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: rs(4), alignSelf: 'flex-end',
     borderWidth: 1, borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.md, paddingVertical: rs(5),
+    paddingHorizontal: SPACING.md, paddingVertical: rs(6), minHeight: rs(36),
   },
-  deleteBtnText: { fontSize: FONT.xs, fontWeight: '600' },
+  deleteBtnText: { fontSize: FONT.sm, fontWeight: '600' },
 
-  stateWrap: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
-    padding: SPACING.xxxl, gap: SPACING.md,
-  },
-  stateIconBox: {
-    width: rw(60), height: rw(60), borderRadius: rw(30),
-    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm,
-  },
-  stateTitle: { fontSize: FONT.xl, fontWeight: '600', textAlign: 'center' },
-  stateMsg: { fontSize: FONT.sm, textAlign: 'center', lineHeight: rs(20) },
-  stateBtn: {
-    marginTop: SPACING.sm, borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.xxl, paddingVertical: SPACING.md, minHeight: TOUCH.md,
-  },
-  stateBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+  stateFlex: { flex: 1, paddingVertical: SPACING.xxxl },
 });

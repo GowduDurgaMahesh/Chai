@@ -13,7 +13,7 @@ import {
 } from '../services/share';
 import { useStrings } from '../localization/LocalizationContext';
 import { useShareStrings, shareErrorText } from '../localization/shareStrings';
-import { Icon, ICONS } from '../components/ui';
+import { Icon, ICONS, Skeleton, ErrorState } from '../components/ui';
 import { SPACING, FONT, RADIUS, HIT_SLOP, TOUCH, rw, rs } from '../constants/responsive';
 
 function initialsOf(name: string): string {
@@ -179,21 +179,40 @@ export default function ShareContactScreen() {
       </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color={T.answerGreen} style={S.loader} />
-      ) : loadError ? (
-        <View style={S.stateWrap}>
-          <View style={[S.stateIconBox, { backgroundColor: T.endRed + '12' }]}>
-            <Icon name={ICONS.warning} size={32} color={T.endRed} />
+        <ScrollView style={S.flex} contentContainerStyle={S.scroll} showsVerticalScrollIndicator={false}>
+          <Skeleton width={120} height={11} style={{ marginTop: SPACING.lg, marginBottom: SPACING.sm }} />
+          <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
+            <View style={S.ownerRow}>
+              <Skeleton width={rw(52)} height={rw(52)} radius={rw(26)} />
+              <View style={S.ownerInfo}>
+                <Skeleton width="55%" height={14} />
+                <Skeleton width="35%" height={12} style={{ marginTop: 6 }} />
+              </View>
+            </View>
+            <View style={[S.cardDivider, { backgroundColor: T.divider }]} />
+            <Skeleton width="35%" height={11} />
+            <Skeleton width="90%" height={13} style={{ marginTop: 8 }} />
+            <Skeleton width="70%" height={13} style={{ marginTop: 6 }} />
           </View>
-          <Text style={[S.stateMsg, { color: T.textMuted }]}>{loadError}</Text>
-          <TouchableOpacity
-            style={[S.primaryBtn, { backgroundColor: T.answerGreen }]}
-            onPress={() => load(false)}
-            activeOpacity={0.85}
-          >
-            <Text style={S.primaryBtnText}>{t.retry}</Text>
-          </TouchableOpacity>
-        </View>
+          <Skeleton width={90} height={11} style={{ marginTop: SPACING.lg, marginBottom: SPACING.sm }} />
+          <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
+            {[1, 2, 3].map(i => (
+              <Skeleton
+                key={i}
+                width={i === 3 ? '78%' : '92%'}
+                height={13}
+                style={{ marginTop: i === 1 ? 0 : 10 }}
+              />
+            ))}
+          </View>
+        </ScrollView>
+      ) : loadError ? (
+        <ErrorState
+          title={t.somethingWentWrong}
+          message={loadError}
+          onRetry={() => load(false)}
+          style={S.stateFlex}
+        />
       ) : (
         <ScrollView
           style={S.flex}
@@ -209,7 +228,7 @@ export default function ShareContactScreen() {
           }
         >
           {/* ── What the other person sees ── */}
-          <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.whatPeopleSee.toUpperCase()}</Text>
+          <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.whatPeopleSee}</Text>
           <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
             <View style={S.ownerRow}>
               {avatarUrl ? (
@@ -238,12 +257,12 @@ export default function ShareContactScreen() {
           </View>
 
           {/* ── Link rules ── */}
-          <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.rulesTitle.toUpperCase()}</Text>
+          <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.rulesTitle}</Text>
           <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
             {[s.shareRuleExpiry, s.shareRuleProfile, s.shareRulePrivate, s.shareRuleNoVoice, s.shareRuleSingle]
               .map((rule, i, all) => (
                 <View key={i} style={[S.ruleRow, i < all.length - 1 && S.ruleRowGap]}>
-                  <View style={[S.ruleDot, { backgroundColor: T.answerGreen }]} />
+                  <Icon name={ICONS.checkmark} size={15} color={T.answerGreen} style={{ marginTop: rs(3) }} />
                   <Text style={[S.ruleText, { color: T.textSecondary }]}>{rule}</Text>
                 </View>
               ))}
@@ -252,7 +271,7 @@ export default function ShareContactScreen() {
           {/* ── Current link in memory (owner just made it) ── */}
           {link ? (
             <>
-              <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.linkReadyTitle.toUpperCase()}</Text>
+              <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.linkReadyTitle}</Text>
               <View style={[
                 S.card,
                 { backgroundColor: T.navBg, borderColor: linkExpired ? T.endRed + '55' : T.answerGreen + '66' },
@@ -317,7 +336,7 @@ export default function ShareContactScreen() {
           ) : (
             <>
               {/* ── Last link status (the raw link is not stored) ── */}
-              <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.lastLinkTitle.toUpperCase()}</Text>
+              <Text style={[S.sectionLabel, { color: T.textMuted }]}>{s.lastLinkTitle}</Text>
               <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
                 <Text style={[S.bodyText, { color: T.textSecondary }]}>{latestText()}</Text>
                 {latest?.state === 'active' ? (
@@ -361,14 +380,16 @@ const S = StyleSheet.create({
   loader: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
+    borderBottomWidth: 1, minHeight: TOUCH.lg,
   },
-  headerBtn: { width: 40, alignItems: 'flex-start', justifyContent: 'center' },
+  headerBtn: { width: TOUCH.md, alignItems: 'flex-start', justifyContent: 'center' },
   headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center' },
   scroll: { padding: SPACING.xl, paddingBottom: SPACING.xxxl },
+  stateFlex: { flex: 1, paddingVertical: SPACING.xxxl },
 
   sectionLabel: {
-    fontSize: FONT.xs, fontWeight: '700', letterSpacing: 1,
+    fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase',
     marginTop: SPACING.lg, marginBottom: SPACING.sm,
   },
   card: {
@@ -392,11 +413,7 @@ const S = StyleSheet.create({
   ownerId: { fontSize: FONT.sm, marginTop: rs(2) },
 
   ruleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm },
-  ruleRowGap: { marginBottom: SPACING.xs },
-  ruleDot: {
-    width: rw(6), height: rw(6), borderRadius: rw(3),
-    marginTop: rs(8), flexShrink: 0,
-  },
+  ruleRowGap: { marginBottom: SPACING.sm },
   ruleText: { flex: 1, fontSize: FONT.sm, lineHeight: rs(21) },
 
   linkHeadRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },

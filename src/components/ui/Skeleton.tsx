@@ -58,6 +58,54 @@ export default function Skeleton({
 
 // ─── Pre-built skeleton layouts ────────────────────────────────────────────────
 
+export function SkeletonConnectionCard() {
+  return (
+    <View style={sk.connectionCard}>
+      <View style={sk.cardHead}>
+        <Skeleton width={52} height={52} radius={26} />
+        <View style={sk.cardHeadInfo}>
+          <Skeleton width="50%" height={16} />
+          <Skeleton width="65%" height={12} style={{ marginTop: 8 }} />
+        </View>
+        <Skeleton width={40} height={40} radius={20} />
+      </View>
+      <Skeleton width="90%" height={12} style={{ marginTop: 18 }} />
+      <Skeleton width="70%" height={12} style={{ marginTop: 8 }} />
+      <Skeleton width="100%" height={48} radius={24} style={{ marginTop: 18 }} />
+    </View>
+  );
+}
+
+export function SkeletonListRow({ last = false }: { last?: boolean }) {
+  return (
+    <View style={[sk.listRow, !last && sk.listRowBorder]}>
+      <Skeleton width={36} height={36} radius={18} />
+      <View style={sk.callInfo}>
+        <Skeleton width="48%" height={14} />
+        <Skeleton width="72%" height={11} style={{ marginTop: 6 }} />
+      </View>
+      <Skeleton width={32} height={11} />
+    </View>
+  );
+}
+
+export function SkeletonSummaryCard() {
+  return (
+    <View style={sk.summaryCard}>
+      <View style={sk.cardHead}>
+        <Skeleton width={36} height={36} radius={18} />
+        <View style={sk.cardHeadInfo}>
+          <Skeleton width="30%" height={10} />
+          <Skeleton width="52%" height={13} style={{ marginTop: 6 }} />
+        </View>
+      </View>
+      <Skeleton width="100%" height={13} style={{ marginTop: 16 }} />
+      <Skeleton width="92%" height={13} style={{ marginTop: 6 }} />
+      <Skeleton width="60%" height={13} style={{ marginTop: 6 }} />
+    </View>
+  );
+}
+
 export function SkeletonCallRow() {
   return (
     <View style={sk.callRow}>
@@ -144,6 +192,19 @@ export function SkeletonContactDetail() {
 }
 
 const sk = StyleSheet.create({
+  connectionCard: {},
+  summaryCard: {},
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardHeadInfo: { flex: 1 },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+    minHeight: 64,
+  },
+  listRowBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(128,128,128,0.18)' },
   callRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -191,16 +191,17 @@ export default function ShareConnectScreen({ route, navigation }: Props) {
             <Icon name={ICONS.link} size={30} color={T.endRed} />
           </View>
           <Text style={[S.stateTitle, { color: T.textPrimary }]}>{s.connectInvalidTitle}</Text>
-          <Text style={[S.stateMsg, { color: T.textSecondary }]}>{s.connectInvalidBody}</Text>
           {requestError ? (
-            <View style={[S.errorBox, { backgroundColor: T.endRed + '12', borderColor: T.endRed + '40' }]}>
+            <View style={[S.errorBox, S.errorBoxInline, { backgroundColor: T.endRed + '12', borderColor: T.endRed + '40' }]}>
               <Icon name={ICONS.warning} size={16} color={T.endRed} />
               <Text style={[S.errorText, { color: T.endRed }]}>{requestError}</Text>
             </View>
-          ) : null}
+          ) : (
+            <Text style={[S.stateMsg, { color: T.textSecondary }]}>{s.connectInvalidBody}</Text>
+          )}
           <Text style={[S.stateHint, { color: T.textMuted }]}>{s.connectInvalidHint}</Text>
           <TouchableOpacity
-            style={[S.primaryBtn, { backgroundColor: T.answerGreen }]}
+            style={[S.primaryBtn, S.statePrimary, { backgroundColor: T.answerGreen }]}
             onPress={handleClose}
             activeOpacity={0.85}
             accessibilityRole="button"
@@ -225,7 +226,7 @@ export default function ShareConnectScreen({ route, navigation }: Props) {
           <Text style={[S.stateTitle, { color: T.textPrimary }]}>{s.connectSignInTitle}</Text>
           <Text style={[S.stateMsg, { color: T.textSecondary }]}>{s.connectSignInBody}</Text>
           <TouchableOpacity
-            style={[S.primaryBtn, { backgroundColor: T.answerGreen }]}
+            style={[S.primaryBtn, S.statePrimary, { backgroundColor: T.answerGreen }]}
             onPress={goSignIn}
             activeOpacity={0.85}
             accessibilityRole="button"
@@ -233,7 +234,7 @@ export default function ShareConnectScreen({ route, navigation }: Props) {
             <Text style={S.primaryBtnText}>{s.connectSignInBtn}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[S.secondaryBtn, { borderColor: T.divider, backgroundColor: T.surface }]}
+            style={[S.secondaryBtn, S.stateSecondary, { borderColor: T.divider, backgroundColor: T.surface }]}
             onPress={goSignUp}
             activeOpacity={0.8}
             accessibilityRole="button"
@@ -259,7 +260,7 @@ export default function ShareConnectScreen({ route, navigation }: Props) {
           <Text style={[S.stateTitle, { color: T.textPrimary }]}>{s.connectSentTitle}</Text>
           <Text style={[S.stateMsg, { color: T.textSecondary }]}>{s.connectSentBody}</Text>
           <TouchableOpacity
-            style={[S.primaryBtn, { backgroundColor: T.answerGreen }]}
+            style={[S.primaryBtn, S.statePrimary, { backgroundColor: T.answerGreen }]}
             onPress={() => navigation.navigate('Contacts')}
             activeOpacity={0.85}
             accessibilityRole="button"
@@ -267,7 +268,7 @@ export default function ShareConnectScreen({ route, navigation }: Props) {
             <Text style={S.primaryBtnText}>{s.connectGoConnections}</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[S.secondaryBtn, { borderColor: T.divider, backgroundColor: T.surface }]}
+            style={[S.secondaryBtn, S.stateSecondary, { borderColor: T.divider, backgroundColor: T.surface }]}
             onPress={() => navigation.navigate('Home')}
             activeOpacity={0.8}
             accessibilityRole="button"
@@ -345,6 +346,7 @@ export default function ShareConnectScreen({ route, navigation }: Props) {
                 maxLength={MAX_MESSAGE}
                 autoCapitalize="sentences"
                 editable={!sending}
+                textAlignVertical="top"
                 accessibilityLabel={s.connectMessageLabel}
               />
 
@@ -379,9 +381,10 @@ const S = StyleSheet.create({
   flex: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
+    borderBottomWidth: 1, minHeight: TOUCH.lg,
   },
-  headerBtn: { width: 40, alignItems: 'flex-start', justifyContent: 'center' },
+  headerBtn: { width: TOUCH.md, alignItems: 'flex-start', justifyContent: 'center' },
   headerTitle: { flex: 1, fontSize: FONT.lg, fontWeight: '600', textAlign: 'center' },
 
   scroll: { padding: SPACING.xl, paddingBottom: SPACING.xxxl },
@@ -432,6 +435,7 @@ const S = StyleSheet.create({
     borderRadius: RADIUS.md, borderWidth: 1, padding: SPACING.md,
     marginTop: SPACING.md,
   },
+  errorBoxInline: { marginTop: 0 },
   errorText: { fontSize: FONT.sm, fontWeight: '500', flex: 1, lineHeight: rs(20) },
 
   primaryBtn: {
@@ -448,4 +452,6 @@ const S = StyleSheet.create({
     alignSelf: 'stretch',
   },
   secondaryBtnText: { fontSize: FONT.md, fontWeight: '600' },
+  statePrimary: { alignSelf: 'center', marginTop: SPACING.sm, paddingHorizontal: SPACING.xxl },
+  stateSecondary: { alignSelf: 'center', marginTop: 0, paddingHorizontal: SPACING.xxl },
 });

@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList,
-  StyleSheet, StatusBar, ActivityIndicator,
+  StyleSheet, StatusBar, ActivityIndicator, Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useTheme } from '../constants/theme';
 import { useStrings } from '../localization/LocalizationContext';
-import { Icon, ICONS } from '../components/ui';
+import { Icon, ICONS, Skeleton, ErrorState } from '../components/ui';
 import {
   RINGTONES, RingtoneOption,
   getContactRingtone, saveContactRingtone, clearContactRingtone,
@@ -39,8 +39,11 @@ export default function ContactRingtoneScreen() {
   const [savedId,           setSavedId]           = useState<string>(USE_GLOBAL);
   const [globalName,        setGlobalName]        = useState(t.defaultRingtone);
   const [playingId,         setPlayingId]         = useState<string | null>(null);
-  const [loadingId,         setLoadingId]         = useState<string | null>(null);
+  const [loadingId,        setLoadingId]        = useState<string | null>(null);
   const [errorIds,          setErrorIds]          = useState<Set<string>>(new Set());
+  const [loading,           setLoading]           = useState(true);
+  const [loadError,         setLoadError]         = useState(false);
+  const [saving,            setSaving]            = useState(false);
   const soundRef = useRef<import('expo-av').Audio.Sound | null>(null);
 
   useEffect(() => {
@@ -49,17 +52,25 @@ export default function ContactRingtoneScreen() {
   }, []);
 
   const loadCurrentSetting = async () => {
-    const [contactRingtone, globalRingtone] = await Promise.all([
-      getContactRingtone(connectionId),
-      getSavedRingtone(),
-    ]);
-    setGlobalName(globalRingtone.name);
-    if (contactRingtone) {
-      setSelectedId(contactRingtone.id);
-      setSavedId(contactRingtone.id);
-    } else {
-      setSelectedId(USE_GLOBAL);
-      setSavedId(USE_GLOBAL);
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const [contactRingtone, globalRingtone] = await Promise.all([
+        getContactRingtone(connectionId),
+        getSavedRingtone(),
+      ]);
+      setGlobalName(globalRingtone.name);
+      if (contactRingtone) {
+        setSelectedId(contactRingtone.id);
+        setSavedId(contactRingtone.id);
+      } else {
+        setSelectedId(USE_GLOBAL);
+        setSavedId(USE_GLOBAL);
+      }
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -114,17 +125,30 @@ export default function ContactRingtoneScreen() {
     setSelectedId(id);
   }, []);
 
+  const hasChanges = selectedId !== savedId;
+
   const handleSave = useCallback(async () => {
+    if (saving) return;
     await stopCurrentRingtone();
     setPlayingId(null);
     soundRef.current = null;
-    if (selectedId === USE_GLOBAL) {
-      await clearContactRingtone(connectionId);
-    } else {
-      await saveContactRingtone(connectionId, selectedId);
+    if (!hasChanges) {
+      navigation.goBack();
+      return;
     }
-    navigation.goBack();
-  }, [selectedId, connectionId, navigation]);
+    setSaving(true);
+    try {
+      if (selectedId === USE_GLOBAL) {
+        await clearContactRingtone(connectionId);
+      } else {
+        await saveContactRingtone(connectionId, selectedId);
+      }
+      navigation.goBack();
+    } catch {
+      setSaving(false);
+      Alert.alert(t.error, t.unexpectedError);
+    }
+  }, [selectedId, connectionId, navigation, hasChanges, saving, t]);
 
   // ── Render ───────────────────────────────────────────────────────────────────
   const renderItem = ({ item, index }: { item: ListItem; index: number }) => {
@@ -184,9 +208,9 @@ export default function ContactRingtoneScreen() {
           )}
         </View>
 
-        {/* Selected dot */}
+        {/* Selected mark */}
         {isSelected && (
-          <View style={[S.selectedDot, { backgroundColor: T.answerGreen }]} />
+          <Icon name={ICONS.checkmark} size={18} color={T.answerGreen} />
         )}
 
         {/* Preview — only real ringtones */}
@@ -226,8 +250,6 @@ export default function ContactRingtoneScreen() {
     );
   };
 
-  const hasChanges = selectedId !== savedId;
-
   return (
     <SafeAreaView
       style={[S.container, { backgroundColor: T.bg }]}
@@ -266,38 +288,65 @@ export default function ContactRingtoneScreen() {
       </View>
 
       {/* List */}
-      <FlatList
-        data={listData}
-        keyExtractor={item => item.id}
-        renderItem={renderItem}
-        showsVerticalScrollIndicator={false}
-        style={{ backgroundColor: T.navBg }}
-        contentContainerStyle={S.listContent}
-      />
+      {loading ? (
+        <View style={[S.skeletonWrap, { backgroundColor: T.navBg }]}>
+          {[1, 2, 3, 4, 5, 6].map(i => (
+            <View
+              key={i}
+              style={[
+                S.row,
+                i < 6 && { borderBottomWidth: 1, borderBottomColor: T.divider },
+              ]}
+            >
+              <Skeleton width={rw(36)} height={rw(36)} radius={RADIUS.sm} />
+              <View style={S.rowInfo}>
+                <Skeleton width="55%" height={14} />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : loadError ? (
+        <ErrorState
+          title={t.error}
+          message={t.unexpectedError}
+          onRetry={() => { loadCurrentSetting(); }}
+          style={{ flex: 1 }}
+        />
+      ) : (
+        <FlatList
+          data={listData}
+          keyExtractor={item => item.id}
+          renderItem={renderItem}
+          showsVerticalScrollIndicator={false}
+          style={{ backgroundColor: T.navBg }}
+          contentContainerStyle={S.listContent}
+        />
+      )}
 
       {/* Save */}
-      <SafeAreaView
-        edges={['bottom']}
-        style={[S.bottomBar, { backgroundColor: T.navBg, borderTopColor: T.divider }]}
-      >
-        <TouchableOpacity
-          style={[
-            S.saveBtn,
-            {
-              backgroundColor: hasChanges ? T.answerGreen : T.surface,
-              borderWidth:      hasChanges ? 0 : 1,
-              borderColor:      T.divider,
-            },
-          ]}
-          onPress={handleSave}
-          activeOpacity={0.85}
-          accessibilityRole="button"
+      {hasChanges && (
+        <SafeAreaView
+          edges={['bottom']}
+          style={[S.bottomBar, { backgroundColor: T.navBg, borderTopColor: T.divider }]}
         >
-          <Text style={[S.saveBtnText, { color: hasChanges ? '#FFF' : T.textMuted }]}>
-            {hasChanges ? t.saveSelection : t.cancel}
-          </Text>
-        </TouchableOpacity>
-      </SafeAreaView>
+          <TouchableOpacity
+            style={[S.saveBtn, { backgroundColor: T.answerGreen }]}
+            onPress={handleSave}
+            disabled={saving}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: saving }}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color="#FFF" />
+            ) : (
+              <Text style={[S.saveBtnText, { color: '#FFF' }]}>
+                {t.saveSelection}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </SafeAreaView>
+      )}
     </SafeAreaView>
   );
 }
@@ -306,9 +355,10 @@ const S = StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
+    borderBottomWidth: 1, minHeight: TOUCH.lg,
   },
-  headerSide: { width: TOUCH.sm, alignItems: 'flex-start', justifyContent: 'center' },
+  headerSide: { width: TOUCH.md, alignItems: 'flex-start', justifyContent: 'center' },
   headerCenter: { flex: 1, alignItems: 'center' },
   headerTitle: { fontSize: FONT.lg, fontWeight: '600', letterSpacing: -0.2 },
   headerSub: { fontSize: FONT.xs, marginTop: rs(2) },
@@ -318,6 +368,7 @@ const S = StyleSheet.create({
   },
   infoText: { fontSize: FONT.xs, flex: 1, lineHeight: rs(18) },
   listContent: { flexGrow: 1 },
+  skeletonWrap: { flex: 1 },
   row: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md,
@@ -329,20 +380,19 @@ const S = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   rowInfo: { flex: 1, minWidth: 0, gap: rs(2) },
-  ringtoneName: { fontSize: FONT.md },
+  ringtoneName: { fontSize: FONT.md, fontWeight: '500' },
   subLabel:     { fontSize: FONT.xs },
-  selectedDot:  { width: rs(8), height: rs(8), borderRadius: rs(4), flexShrink: 0 },
   previewBtn: {
-    width: rw(34), height: rw(34), borderRadius: rw(17),
+    width: rw(38), height: rw(38), borderRadius: rw(19),
     alignItems: 'center', justifyContent: 'center', flexShrink: 0, borderWidth: 1,
   },
   bottomBar: {
-    paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg,
-    paddingBottom: SPACING.lg, borderTopWidth: 1,
+    paddingHorizontal: SPACING.xl, paddingTop: SPACING.md,
+    paddingBottom: SPACING.md, borderTopWidth: 1,
   },
   saveBtn: {
-    minHeight: TOUCH.lg, borderRadius: RADIUS.pill,
-    alignItems: 'center', justifyContent: 'center', elevation: 4,
+    minHeight: TOUCH.md, borderRadius: RADIUS.pill,
+    alignItems: 'center', justifyContent: 'center',
   },
   saveBtnText: { fontSize: FONT.md, fontWeight: '600' },
 });

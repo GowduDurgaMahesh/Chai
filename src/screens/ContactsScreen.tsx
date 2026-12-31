@@ -17,7 +17,9 @@ import { getAvatarPublicUrl } from '../services/profile';
 import { useStrings } from '../localization/LocalizationContext';
 import { useConnectionStrings, connectionActionError } from '../localization/connectionStrings';
 import { useShareStrings } from '../localization/shareStrings';
-import { Icon, ICONS, IconName } from '../components/ui';
+import {
+  Icon, ICONS, IconName, SkeletonConnectionCard, SuccessBanner, ErrorState, EmptyState,
+} from '../components/ui';
 import {
   SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs,
 } from '../constants/responsive';
@@ -341,7 +343,8 @@ export default function ContactsScreen() {
   );
 
   const totalRows = rows.length;
-  const hasAnyResult = incoming.length + outgoing.length + active.length + previous.length > 0;
+  const pendingTotal = incoming.length + outgoing.length;
+  const hasAnyResult = pendingTotal + active.length + previous.length > 0;
 
   // ── Small pieces ───────────────────────────────────────────────────────────
   const avatar = (row: ConnectionProfile, size: number) => {
@@ -695,7 +698,7 @@ export default function ContactsScreen() {
         </TouchableOpacity>
         <Text style={[S.headerTitle, { color: T.textPrimary }]}>{c.connectionsTitle}</Text>
         <TouchableOpacity
-          style={S.headerSide}
+          style={[S.headerSide, S.headerSideRight]}
           onPress={() => navigation.navigate('ShareContact')}
           hitSlop={HIT_SLOP}
           accessibilityLabel={sh.shareContactCta}
@@ -730,63 +733,33 @@ export default function ContactsScreen() {
       )}
 
       {/* Success banner */}
-      {successMsg ? (
-        <View style={[S.successBanner, { backgroundColor: T.answerGreen + '16', borderColor: T.answerGreen + '40' }]}>
-          <Icon name={ICONS.check} size={16} color={T.answerGreen} />
-          <Text style={[S.successText, { color: T.answerGreen }]} numberOfLines={2}>{successMsg}</Text>
-        </View>
-      ) : null}
+      <SuccessBanner message={successMsg} style={S.successBanner} />
 
       {/* Body */}
       {loading ? (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={S.listPad}>
           {[1, 2, 3].map(i => (
             <View key={i} style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
-              <View style={S.cardHead}>
-                <View style={[S.avatar, { width: rw(52), height: rw(52), borderRadius: rw(26), backgroundColor: T.surface }]} />
-                <View style={S.skelLines}>
-                  <View style={[S.skelLine1, { backgroundColor: T.surface }]} />
-                  <View style={[S.skelLine2, { backgroundColor: T.surface }]} />
-                </View>
-              </View>
-              <View style={[S.skelLine3, { backgroundColor: T.surface }]} />
-              <View style={[S.skelBtn, { backgroundColor: T.surface }]} />
+              <SkeletonConnectionCard />
             </View>
           ))}
         </ScrollView>
       ) : loadError ? (
-        <View style={S.stateWrap}>
-          <View style={[S.stateIconBox, { backgroundColor: T.endRed + '12' }]}>
-            <Icon name={ICONS.warning} size={32} color={T.endRed} />
-          </View>
-          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.requestFailed}</Text>
-          <Text style={[S.stateMsg, { color: T.textMuted }]}>{c.loadFailedHint}</Text>
-          <TouchableOpacity
-            style={[S.stateBtn, { backgroundColor: T.answerGreen }]}
-            onPress={() => load(false)}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={t.retry}
-          >
-            <Text style={S.stateBtnText}>{t.retry}</Text>
-          </TouchableOpacity>
-        </View>
+        <ErrorState
+          title={c.requestFailed}
+          message={c.loadFailedHint}
+          onRetry={() => load(false)}
+          style={S.stateFlex}
+        />
       ) : totalRows === 0 ? (
-        <View style={S.stateWrap}>
-          <View style={[S.stateIconBox, { backgroundColor: T.surface }]}>
-            <Icon name={ICONS.contactsOut} size={32} color={T.textMuted} />
-          </View>
-          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.noConnectionsYet}</Text>
-          <Text style={[S.stateMsg, { color: T.textMuted }]}>{c.noConnectionsHint}</Text>
-          <TouchableOpacity
-            style={[S.stateBtn, { backgroundColor: T.answerGreen }]}
-            onPress={() => navigation.navigate('ShareContact')}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Text style={S.stateBtnText}>{sh.shareContactCta}</Text>
-          </TouchableOpacity>
-        </View>
+        <EmptyState
+          iconName={ICONS.contactsOut}
+          title={c.noConnectionsYet}
+          message={c.noConnectionsHint}
+          actionLabel={sh.shareContactCta}
+          onAction={() => navigation.navigate('ShareContact')}
+          style={S.stateFlex}
+        />
       ) : (
         <ScrollView
           style={S.list}
@@ -805,82 +778,65 @@ export default function ContactsScreen() {
           {!(q.length > 0 && !hasAnyResult) && (
             <>
           {/* ── PENDING ── */}
-          {sectionLabel(c.pendingSection)}
-          {subLabel(c.incomingSection, incoming.length)}
-          {incoming.length === 0
-            ? emptyLine(c.noIncomingRequests)
-            : (
-              <View style={[S.groupCard, { backgroundColor: T.navBg, borderColor: T.divider }]}>
-                {incoming.map((row, i) => renderPendingRow(row, i === incoming.length - 1))}
-              </View>
-            )
-          }
-          {subLabel(c.outgoingSection, outgoing.length)}
-          {outgoing.length === 0
-            ? emptyLine(c.noOutgoingRequests)
-            : (
-              <View style={[S.groupCard, { backgroundColor: T.navBg, borderColor: T.divider }]}>
-                {outgoing.map((row, i) => renderPendingRow(row, i === outgoing.length - 1))}
-              </View>
-            )
-          }
+          {pendingTotal > 0 && (
+            <>
+              {sectionLabel(c.pendingSection, pendingTotal)}
+              {incoming.length > 0 && (
+                <>
+                  {subLabel(c.incomingSection, incoming.length)}
+                  <View style={[S.groupCard, { backgroundColor: T.navBg, borderColor: T.divider }]}>
+                    {incoming.map((row, i) => renderPendingRow(row, i === incoming.length - 1))}
+                  </View>
+                </>
+              )}
+              {outgoing.length > 0 && (
+                <>
+                  {subLabel(c.outgoingSection, outgoing.length)}
+                  <View style={[S.groupCard, { backgroundColor: T.navBg, borderColor: T.divider }]}>
+                    {outgoing.map((row, i) => renderPendingRow(row, i === outgoing.length - 1))}
+                  </View>
+                </>
+              )}
+            </>
+          )}
 
           {/* ── ACTIVE ── */}
           {sectionLabel(c.activeSection, active.length)}
           {active.length === 0
             ? emptyLine(c.noConnectedPeople)
-            : (
-              <>
-                <Text style={[S.subLabel, { color: T.textSecondary }]}>{c.connectedPeopleSection}</Text>
-                {active.map(renderActiveCard)}
-              </>
-            )
+            : active.map(renderActiveCard)
           }
 
           {/* ── REVOKED / PREVIOUS ── */}
-          {sectionLabel(c.previousSection, previous.length)}
-          {previous.length === 0
-            ? emptyLine(c.noPreviousConnections)
-            : (
-              <>
-                <Text style={[S.previousHint, { color: T.textMuted }]}>{c.previousHint}</Text>
-                <View style={[S.groupCard, { backgroundColor: T.navBg, borderColor: T.divider }]}>
-                  {previous.map((row, i) => renderPreviousRow(row, i === previous.length - 1))}
-                </View>
-              </>
-            )
-          }
+          {previous.length > 0 && (
+            <>
+              {sectionLabel(c.previousSection, previous.length)}
+              <Text style={[S.previousHint, { color: T.textMuted }]}>{c.previousHint}</Text>
+              <View style={[S.groupCard, { backgroundColor: T.navBg, borderColor: T.divider }]}>
+                {previous.map((row, i) => renderPreviousRow(row, i === previous.length - 1))}
+              </View>
+            </>
+          )}
             </>
           )}
 
           {q.length > 0 && !hasAnyResult && (
-            <View style={S.noResultWrap}>
-              <Text style={[S.noResultTitle, { color: T.textPrimary }]}>{t.noResultsFound}</Text>
-              <Text style={[S.noResultMsg, { color: T.textMuted }]}>{t.noResultsFor(search.trim())}</Text>
-            </View>
+            <EmptyState
+              iconName={ICONS.search}
+              title={t.noResultsFound}
+              message={t.noResultsFor(search.trim())}
+            />
           )}
 
-          <View style={{ height: rw(96) }} />
+          <View style={{ height: SPACING.xxl }} />
         </ScrollView>
       )}
-
-      {/* FAB */}
-      <TouchableOpacity
-        style={[S.fab, { backgroundColor: T.answerGreen }]}
-        onPress={() => navigation.navigate('ShareContact')}
-        activeOpacity={0.85}
-        accessibilityLabel={sh.shareContactCta}
-        accessibilityRole="button"
-      >
-        <Icon name={ICONS.share} size={18} color="#FFF" />
-        <Text style={S.fabText}>{sh.shareContactCta}</Text>
-      </TouchableOpacity>
 
       {/* ── Action sheet for active connection ── */}
       <Modal
         visible={sheetRow !== null}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={closeSheet}
       >
         <View style={S.modalBackdrop}>
@@ -962,7 +918,7 @@ export default function ContactsScreen() {
       <Modal
         visible={reportRow !== null}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={closeReport}
       >
         <KeyboardAvoidingView
@@ -1115,9 +1071,11 @@ const S = StyleSheet.create({
 
   header: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
+    borderBottomWidth: 1, minHeight: TOUCH.lg,
   },
-  headerSide:  { width: TOUCH.sm, alignItems: 'center', justifyContent: 'center' },
+  headerSide:  { width: TOUCH.md, alignItems: 'flex-start', justifyContent: 'center' },
+  headerSideRight: { alignItems: 'flex-end' },
   headerTitle: {
     flex: 1, fontSize: FONT.lg, fontWeight: '600',
     textAlign: 'center', letterSpacing: -0.2,
@@ -1128,27 +1086,24 @@ const S = StyleSheet.create({
   },
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, height: rs(40),
+    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, height: TOUCH.md,
   },
   searchInput: { flex: 1, fontSize: FONT.md, paddingVertical: 0 },
 
   successBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
     marginHorizontal: SPACING.xl, marginTop: SPACING.md,
-    borderRadius: RADIUS.md, borderWidth: 1,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
   },
-  successText: { flex: 1, fontSize: FONT.sm, fontWeight: '500' },
 
   list: { flex: 1 },
   listPad: { paddingTop: SPACING.xs, paddingBottom: SPACING.lg },
+  stateFlex: { flex: 1, paddingVertical: SPACING.xxxl },
 
   sectionHead: {
     flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl, paddingBottom: SPACING.xs,
+    paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg, paddingBottom: SPACING.xs,
   },
   sectionLabel: {
-    fontSize: FONT.xs, fontWeight: '700', letterSpacing: 1,
+    fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase',
   },
   countPill: {
     borderRadius: RADIUS.pill, paddingHorizontal: rs(8), paddingVertical: rs(1),
@@ -1161,7 +1116,7 @@ const S = StyleSheet.create({
   },
   previousHint: {
     fontSize: FONT.xs, lineHeight: rs(16),
-    paddingHorizontal: SPACING.xl, paddingBottom: SPACING.sm,
+    paddingHorizontal: SPACING.xl, paddingBottom: SPACING.sm, paddingTop: rs(2),
   },
 
   groupCard: {
@@ -1189,15 +1144,15 @@ const S = StyleSheet.create({
   avatarImg: { width: '100%', height: '100%' },
   avatarText: { color: '#FFF', fontWeight: '700', letterSpacing: 0.4 },
   info: { flex: 1, minWidth: 0 },
-  name: { fontSize: FONT.md, fontWeight: '500' },
+  name: { fontSize: FONT.md, fontWeight: '600' },
   sub: { fontSize: FONT.sm, marginTop: rs(2) },
   rowActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, flexShrink: 0 },
   pillBtn: {
     borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md,
-    paddingVertical: rs(6), minHeight: rs(32), alignItems: 'center', justifyContent: 'center',
+    paddingVertical: rs(4), minHeight: rs(36), alignItems: 'center', justifyContent: 'center',
   },
-  pillBtnTextPrimary: { color: '#FFF', fontSize: FONT.xs, fontWeight: '600' },
-  pillBtnText: { fontSize: FONT.xs, fontWeight: '600' },
+  pillBtnTextPrimary: { color: '#FFF', fontSize: FONT.sm, fontWeight: '600' },
+  pillBtnText: { fontSize: FONT.sm, fontWeight: '600' },
 
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   cardHeadInfo: { flex: 1, minWidth: 0, gap: rs(4) },
@@ -1210,35 +1165,35 @@ const S = StyleSheet.create({
   badgeText: { fontSize: FONT.xs, fontWeight: '600' },
   dot: { width: rs(6), height: rs(6), borderRadius: rs(3) },
   iconBtn: {
-    width: rw(36), height: rw(36), borderRadius: rw(18),
+    width: rw(40), height: rw(40), borderRadius: rw(20),
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
 
   aboutBlock: {
-    borderTopWidth: 1, paddingTop: SPACING.sm, gap: rs(2),
+    borderTopWidth: 1, marginTop: SPACING.md, paddingTop: SPACING.md, gap: rs(2),
   },
   aboutLabel: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
   aboutText: { fontSize: FONT.sm, lineHeight: rs(19) },
 
   statusBlock: {
-    borderTopWidth: 1, paddingTop: SPACING.sm, gap: SPACING.xs,
+    borderTopWidth: 1, marginTop: SPACING.md, paddingTop: SPACING.md, gap: SPACING.xs,
   },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.md },
-  statusKey: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.6, flexShrink: 0 },
+  statusKey: { fontSize: FONT.xs, fontWeight: '700', letterSpacing: 0.6, flexShrink: 0, textTransform: 'uppercase' },
   statusValue: { fontSize: FONT.sm, fontWeight: '500', flexShrink: 1, textAlign: 'right' },
   requestHint: { fontSize: FONT.xs, fontWeight: '500' },
   approveVoiceBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: rs(6), alignSelf: 'flex-start',
     borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md,
-    minHeight: rs(34), paddingVertical: rs(6),
+    minHeight: rs(36), paddingVertical: rs(4), marginTop: rs(2),
   },
   approveVoiceBtnText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '600' },
 
   callBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: SPACING.sm, minHeight: TOUCH.md, borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.xl, marginTop: rs(2),
+    paddingHorizontal: SPACING.xl, marginTop: SPACING.md,
   },
   callBtnText: { fontSize: FONT.md, fontWeight: '600' },
 
@@ -1284,7 +1239,7 @@ const S = StyleSheet.create({
   },
   backdropPress: { flex: 1 },
   sheet: {
-    borderTopLeftRadius: RADIUS.xxl, borderTopRightRadius: RADIUS.xxl,
+    borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl,
     borderWidth: 1, borderBottomWidth: 0,
     paddingHorizontal: SPACING.xl, paddingTop: SPACING.sm,
     paddingBottom: SPACING.xxxl, maxHeight: '90%',

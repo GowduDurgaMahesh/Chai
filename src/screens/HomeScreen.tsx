@@ -25,11 +25,6 @@ import {
 
 type HomeNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 
-const AVATAR_COLORS = [
-  '#4285F4','#EA4335','#FBBC04','#34A853',
-  '#FF6D00','#9C27B0','#00BCD4','#E91E63',
-];
-
 interface QuickContact {
   connectionId: string;
   name:       string;
@@ -88,7 +83,7 @@ function mapHistory(
       connectionId: c.connection_id,
       name,
       initials,
-      color: AVATAR_COLORS[i % AVATAR_COLORS.length],
+      color: getAvatarColor(name),
       type: bad ? 'missed' : c.direction === 'incoming' ? 'incoming' : 'outgoing',
       status: c.status,
       dur,
@@ -409,7 +404,7 @@ export default function HomeScreen() {
                   <View style={[S.qdAddBtn, { backgroundColor: T.surface, borderColor: T.divider }]}>
                     <Icon name={ICONS.contactsOut} size={22} color={T.answerGreen} />
                   </View>
-                  <Text style={[S.qdName, { color: T.textMuted }]}>{t.contacts}</Text>
+                  <Text style={[S.qdName, { color: T.textMuted }]} numberOfLines={1}>{c.connectionsTitle}</Text>
                 </TouchableOpacity>
               </ScrollView>
             )}
@@ -504,7 +499,7 @@ export default function HomeScreen() {
                         <Text style={[S.callTime, { color: T.textMuted }]}>{item.time}</Text>
                         <TouchableOpacity
                           style={[S.callBtn, { backgroundColor: T.answerGreen + '15' }]}
-                          onPress={() => navigation.navigate('Setup')}
+                          onPress={() => handleCallRowPress(item)}
                           activeOpacity={0.7}
                           hitSlop={HIT_SLOP}
                           accessibilityLabel={`${t.call} ${item.name}`}
@@ -552,7 +547,7 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={S.navItem}
             onPress={() => navigation.navigate('Contacts')}
-            accessibilityLabel={incomingRequests > 0 ? `${t.contacts}, ${incomingRequests}` : t.contacts}
+            accessibilityLabel={incomingRequests > 0 ? `${c.connectionsTitle}, ${incomingRequests}` : c.connectionsTitle}
             accessibilityRole="button"
           >
             <View style={S.navIconWrap}>
@@ -563,7 +558,7 @@ export default function HomeScreen() {
                 </View>
               )}
             </View>
-            <Text style={[S.navLabel, { color: T.navInactive }]}>{t.contacts}</Text>
+            <Text style={[S.navLabel, { color: T.navInactive }]} numberOfLines={1}>{c.connectionsTitle}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>

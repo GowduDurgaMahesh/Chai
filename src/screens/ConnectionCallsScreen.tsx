@@ -1,13 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet,
-  StatusBar, RefreshControl, ActivityIndicator,
+  StatusBar, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../navigation/AppNavigator';
-import { useTheme, getAvatarColor } from '../constants/theme';
+import { useTheme } from '../constants/theme';
 import { getConnectionCallHistory, CallHistoryItem } from '../services/connections';
 import { getConnectionSafetyNotices } from '../services/safety';
 import { useSafetyStrings } from '../localization/safetyStrings';
@@ -15,7 +15,7 @@ import { useStrings, useLang, getLocaleTag } from '../localization/LocalizationC
 import {
   useConnectionStrings, callStatusLabel, isUnansweredCallStatus,
 } from '../localization/connectionStrings';
-import { Icon, ICONS } from '../components/ui';
+import { Icon, ICONS, SkeletonListRow, ErrorState, EmptyState } from '../components/ui';
 import { SPACING, FONT, RADIUS, TOUCH, HIT_SLOP, rw, rs } from '../constants/responsive';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ConnectionCalls'>;
@@ -24,7 +24,7 @@ function formatWhen(iso: string, locale: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   return `${d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}, ` +
-    `${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    `${d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 function formatDuration(secs: number): string {
@@ -74,10 +74,6 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
     useCallback(() => { load(false); }, [load])
   );
 
-  const avatarColor = getAvatarColor(contactName || c.unknownName);
-  const initials = (contactName || '?').split(' ').filter(Boolean)
-    .map(w => w[0]).join('').toUpperCase().slice(0, 2) || '?';
-
   return (
     <SafeAreaView style={[S.container, { backgroundColor: T.bg }]} edges={['top', 'left', 'right']}>
       <StatusBar barStyle={T.isDark ? 'light-content' : 'dark-content'} backgroundColor={T.bg} />
@@ -104,34 +100,27 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
       </View>
 
       {loading ? (
-        <View style={S.stateWrap}>
-          <ActivityIndicator size="large" color={T.answerGreen} />
-        </View>
+        <ScrollView style={S.list} contentContainerStyle={S.listPad} showsVerticalScrollIndicator={false}>
+          <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
+            {[1, 2, 3, 4, 5].map(i => (
+              <SkeletonListRow key={i} last={i === 5} />
+            ))}
+          </View>
+        </ScrollView>
       ) : error ? (
-        <View style={S.stateWrap}>
-          <View style={[S.stateIconBox, { backgroundColor: T.endRed + '12' }]}>
-            <Icon name={ICONS.warning} size={30} color={T.endRed} />
-          </View>
-          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.requestFailed}</Text>
-          <Text style={[S.stateMsg, { color: T.textMuted }]}>{c.loadFailedHint}</Text>
-          <TouchableOpacity
-            style={[S.stateBtn, { backgroundColor: T.answerGreen }]}
-            onPress={() => load(false)}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={t.retry}
-          >
-            <Text style={S.stateBtnText}>{t.retry}</Text>
-          </TouchableOpacity>
-        </View>
+        <ErrorState
+          title={c.requestFailed}
+          message={c.loadFailedHint}
+          onRetry={() => load(false)}
+          style={S.stateFlex}
+        />
       ) : rows.length === 0 ? (
-        <View style={S.stateWrap}>
-          <View style={[S.stateIconBox, { backgroundColor: T.surface }]}>
-            <Icon name={ICONS.history} size={30} color={T.textMuted} />
-          </View>
-          <Text style={[S.stateTitle, { color: T.textPrimary }]}>{c.callHistoryEmpty}</Text>
-          <Text style={[S.stateMsg, { color: T.textMuted }]}>{c.callHistoryEmptyHint}</Text>
-        </View>
+        <EmptyState
+          iconName={ICONS.history}
+          title={c.callHistoryEmpty}
+          message={c.callHistoryEmptyHint}
+          style={S.stateFlex}
+        />
       ) : (
         <ScrollView
           style={S.list}
@@ -146,13 +135,6 @@ export default function ConnectionCallsScreen({ route, navigation }: Props) {
             />
           }
         >
-          <View style={[S.personRow, { backgroundColor: T.navBg, borderColor: T.divider }]}>
-            <View style={[S.avatar, { backgroundColor: avatarColor }]}>
-              <Text style={S.avatarText}>{initials}</Text>
-            </View>
-            <Text style={[S.personName, { color: T.textPrimary }]} numberOfLines={1}>{contactName}</Text>
-          </View>
-
           <View style={[S.card, { backgroundColor: T.navBg, borderColor: T.divider }]}>
             {rows.map((item, index) => {
               const bad = isUnansweredCallStatus(item.status);
@@ -251,39 +233,28 @@ const S = StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderBottomWidth: 1,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
+    borderBottomWidth: 1, minHeight: TOUCH.lg,
   },
-  headerSide: { width: TOUCH.sm, alignItems: 'center', justifyContent: 'center' },
+  headerSide: { width: TOUCH.md, alignItems: 'flex-start', justifyContent: 'center' },
   headerCenter: { flex: 1, alignItems: 'center' },
   headerTitle: { fontSize: FONT.lg, fontWeight: '600', letterSpacing: -0.2 },
   headerSub: { fontSize: FONT.xs, marginTop: rs(1) },
 
   list: { flex: 1 },
-  listPad: { padding: SPACING.xl, paddingBottom: SPACING.xxxl, gap: SPACING.lg },
-
-  personRow: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    borderRadius: RADIUS.lg, borderWidth: 1,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.md,
-  },
-  avatar: {
-    width: rw(44), height: rw(44), borderRadius: rw(22),
-    alignItems: 'center', justifyContent: 'center',
-  },
-  avatarText: { color: '#FFF', fontSize: FONT.sm, fontWeight: '700' },
-  personName: { flex: 1, fontSize: FONT.lg, fontWeight: '600' },
+  listPad: { padding: SPACING.xl, paddingBottom: SPACING.xxxl, gap: SPACING.md },
 
   card: { borderRadius: RADIUS.lg, borderWidth: 1, overflow: 'hidden' },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, minHeight: TOUCH.md,
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md, minHeight: TOUCH.md,
   },
   rowIcon: {
     width: rw(36), height: rw(36), borderRadius: rw(18),
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   rowInfo: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: FONT.md, fontWeight: '500' },
+  rowTitle: { fontSize: FONT.md, fontWeight: '600' },
   rowDate: { fontSize: FONT.xs, marginTop: rs(2) },
   rowRight: { alignItems: 'flex-end', gap: rs(4), flexShrink: 0 },
   rowDuration: { fontSize: FONT.sm, fontWeight: '500' },
@@ -304,19 +275,5 @@ const S = StyleSheet.create({
   },
   noticeText: { flex: 1, fontSize: FONT.xs, lineHeight: rs(16), fontWeight: '500' },
 
-  stateWrap: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
-    padding: SPACING.xxxl, gap: SPACING.md,
-  },
-  stateIconBox: {
-    width: rw(60), height: rw(60), borderRadius: rw(30),
-    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.sm,
-  },
-  stateTitle: { fontSize: FONT.xl, fontWeight: '600', textAlign: 'center' },
-  stateMsg: { fontSize: FONT.sm, textAlign: 'center', lineHeight: rs(20) },
-  stateBtn: {
-    marginTop: SPACING.sm, borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.xxl, paddingVertical: SPACING.md, minHeight: TOUCH.md,
-  },
-  stateBtnText: { color: '#FFF', fontSize: FONT.md, fontWeight: '600' },
+  stateFlex: { flex: 1, paddingVertical: SPACING.xxxl },
 });
